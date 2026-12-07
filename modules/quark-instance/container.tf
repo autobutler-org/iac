@@ -41,10 +41,11 @@ resource "azurerm_container_group" "quark" {
 
   container {
     name = "caddy"
-    # Docker Hub's official image, through AWS's public mirror. ACI pulls from Docker Hub
-    # anonymously out of shared Azure IPs and hits its rate limit ("An error response is
-    # received from the docker registry 'index.docker.io'"), which failed the first apply.
-    image  = "public.ecr.aws/docker/library/caddy:2"
+    # The official image, copied into GHCR by .github/workflows/mirror-caddy.yml. ACI pulls
+    # anonymously out of shared Azure IPs, and Docker Hub and ECR Public both rate-limit
+    # those pulls ("An error response is received from the docker registry ..."). GHCR is
+    # where quark's image already comes from, and it does not.
+    image  = "ghcr.io/autobutler-org/caddy:2"
     cpu    = 0.25
     memory = 0.5
 
