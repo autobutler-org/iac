@@ -1,0 +1,43 @@
+# Copies the official Caddy image into GHCR as ghcr.io/autobutler-org/caddy, which the quark
+# container group pulls from. ACI pulls anonymously out of shared Azure IPs, and both Docker
+# Hub and ECR Public rate-limit those pulls; GHCR, where quark's own image lives, does not.
+#
+# `imagetools create` copies the multi-arch index as-is, so the mirror has every platform
+# the official image has. Weekly, so `:2` picks up Caddy 2.x patch releases.
+#
+# The package must be public, or ACI's anonymous pull fails.
+name: Mirror Caddy
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/mirror-caddy.yml
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+defaults:
+  run:
+    shell: bash
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # buildx ships with the runner's Docker, and imagetools needs no builder.
+      - name: Mirror caddy:2
+        run: |
+          docker buildx imagetools create \
+            --tag ghcr.io/autobutler-org/caddy:2 \
+            docker.io/library/caddy:2

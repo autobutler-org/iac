@@ -97,7 +97,7 @@ must lock.
 
 ## CI
 
-Four workflows in `.github/workflows/`:
+Five workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
@@ -105,6 +105,7 @@ Four workflows in `.github/workflows/`:
 | `plan.yml` | PR to `main` | `make init` + `make plan`; posts the plan to the job summary and a sticky PR comment |
 | `apply.yml` | push to `main`, manual | `make init` + `make plan` + `make apply-from-planfile`, in one job |
 | `codeql.yml` | PR to `main`, push to `main`, weekly, manual | CodeQL on the `actions` language — the workflows themselves, nothing else |
+| `mirror-caddy.yml` | push to `main` changing it, weekly, manual | Copies `docker.io/library/caddy:2` to `ghcr.io/autobutler-org/caddy:2`, which ACI pulls; the package must be public |
 
 `check.yml` needs **no Azure credentials** — `check/validate` inits with `-backend=false`,
 so it reads provider schemas and nothing else. Keep it that way; anything needing Azure
