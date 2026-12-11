@@ -158,7 +158,7 @@ SQLite's own documentation singles out network filesystems as the main cause of 
 Observed in December 2026:
 
 - A copy taken on 2026-12-05 had the database dirty at migration 59.
-- The upgrade to v0.69.0 on 2026-12-11 left it dirty again, at migration 63.
+- The upgrade to v0.69.0 on 2026-12-11 (UTC) left it dirty again, at migration 63.
 
 `PRAGMA integrity_check` reported freelist and b-tree pages referenced twice, and "database disk image is malformed".
 That is the signature of concurrent writers or commit writes reaching disk out of order, not of media bit rot. Each
