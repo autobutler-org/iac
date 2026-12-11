@@ -19,6 +19,17 @@ module "quark_instance" {
   dns_name_label       = "autobutler-quark"
   storage_account_name = "stquarkinstance"
 
+  # The database is moving off the data share to PostgreSQL, in two steps. This one creates
+  # the server, the vault holding its URL and the identity that reads it, and leaves the
+  # running instance on SQLite. A person then moves the data, and a follow-up flips
+  # database_backend to "postgres". modules/quark-instance/README.md has the runbook.
+  # Names confirmed free on 2026-12-10.
+  postgres_enabled     = true
+  database_backend     = "sqlite"
+  postgres_server_name = "psql-autobutler-quark"
+  postgres_location    = "eastus"
+  key_vault_name       = "kv-autobutler-quark"
+
   dns_zone_name                = azurerm_dns_zone.cloud.name
   dns_zone_resource_group_name = azurerm_resource_group.dns.name
 

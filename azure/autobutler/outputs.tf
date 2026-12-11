@@ -58,6 +58,21 @@ output "quark_instance_data_share" {
   value       = "${module.quark_instance.storage_account_name}/${module.quark_instance.data_share_name}"
 }
 
+output "quark_instance_key_vault_name" {
+  description = "Key Vault holding the quark instance's PostgreSQL URL, in the secret quark_instance_database_url_secret_name."
+  value       = module.quark_instance.key_vault_name
+}
+
+output "quark_instance_database_url_secret_name" {
+  description = "Secret in quark_instance_key_vault_name holding the instance's whole PostgreSQL URL, password included."
+  value       = module.quark_instance.database_url_secret_name
+}
+
+output "quark_instance_postgres_fqdn" {
+  description = "Hostname of the quark instance's PostgreSQL flexible server."
+  value       = module.quark_instance.postgres_fqdn
+}
+
 output "cloud_dns_zone_nameservers" {
   description = "NS records to create for the cloud label at Porkbun. One-time step; until they exist nothing under the zone resolves and the quark instance cannot get a certificate."
   value       = azurerm_dns_zone.cloud.name_servers
