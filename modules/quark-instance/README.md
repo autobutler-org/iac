@@ -13,7 +13,8 @@ Apply happens from `main` via CI. Do not apply this module from a laptop.
   to the group's stable Azure FQDN, which survives it.
 - A storage account with two shares: `quark`, mounted at `/var/lib/quark`, and `caddy`, Caddy's certificates.
 - With `postgres_enabled`:
-  - a PostgreSQL 17 flexible server, `B_Standard_B1ms`, 32 GiB, 7-day backups, no HA, with a `quark` database;
+  - a PostgreSQL 17 flexible server, `B_Standard_B1ms`, 32 GiB, 7-day backups, no HA, with a `quark` database and
+    `pg_trgm` and `unaccent` allow-listed in `azure.extensions`;
   - a Key Vault holding one secret, `quark-database-url`: quark's whole PostgreSQL URL, password included;
   - a user-assigned identity with Get on that vault's secrets.
 

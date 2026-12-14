@@ -62,6 +62,17 @@ resource "azurerm_postgresql_flexible_server_database" "quark" {
   }
 }
 
+# Quark's migrations create unaccent (066_music_search) and pg_trgm (067_file_index_trgm).
+# Azure Database for PostgreSQL flexible server refuses CREATE EXTENSION for both unless
+# they are allow-listed here.
+resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
+  count = var.postgres_enabled ? 1 : 0
+
+  name      = "azure.extensions"
+  server_id = azurerm_postgresql_flexible_server.quark[0].id
+  value     = "PG_TRGM,UNACCENT"
+}
+
 # The container group's public IP changes on every replacement, and every version bump is
 # a replacement, so it cannot be pinned here. 0.0.0.0 to 0.0.0.0 is Azure's "allow public
 # access from any Azure service" rule: it admits any address inside Azure, other tenants'
