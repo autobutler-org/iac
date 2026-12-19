@@ -104,11 +104,11 @@ output "quark_headscale_dns_record_required" {
 }
 
 output "dns_zone_name" {
-  description = "Apex domain registered in DigitalOcean DNS for delegated ts, cloud, and releases records."
+  description = "Apex domain managed in DigitalOcean DNS."
   value       = digitalocean_domain.autobutler.name
 }
 
 output "digitalocean_nameservers" {
-  description = "Authoritative DigitalOcean nameservers to configure as NS records for delegated labels at Porkbun."
+  description = "Authoritative DigitalOcean nameservers to configure for autobutler.org at Porkbun."
   value       = ["ns1.digitalocean.com", "ns2.digitalocean.com", "ns3.digitalocean.com"]
 }

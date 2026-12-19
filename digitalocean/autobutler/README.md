@@ -7,8 +7,9 @@ DigitalOcean DNS onto DigitalOcean while leaving `azure/autobutler/` untouched.
 
 This stack manages:
 
-- DigitalOcean DNS apex domain `autobutler.org` (`digitalocean_domain.autobutler`) serving records for the delegated
-  `ts`, `cloud`, and `releases` labels.
+- DigitalOcean DNS apex domain `autobutler.org` (`digitalocean_domain.autobutler`) managing the full zone (GitHub Pages,
+  `demo`, Porkbun email forwarding MX/SPF/DMARC/DKIM, Google verification, `quark.cloud`, `quark.ts`, and
+  `quark.releases`).
 - `digitalocean/modules/quark/`: public-read + listable Spaces bucket (`autobutler-quark-releases`) fronted by a Spaces
   CDN (`60s` TTL) with a Let's Encrypt certificate and CNAME at `quark.releases.autobutler.org` for GoReleaser and
   NixOS OTA dual-publish alongside Azure's `quarkrelease` account (no Spaces keys stored in Terraform state).
@@ -70,13 +71,17 @@ make check         # format + lint + markdown + bicep + validate (both stacks) +
 
 ## DNS delegation and Headscale state warning
 
-DigitalOcean's `/v2/domains` API only accepts apex domains, so this stack registers `autobutler.org`. Keep the apex NS
-records at Porkbun (so GitHub Pages, `demo.autobutler.org`, and mail forwarding stay untouched), and delegate only the
-`ts`, `cloud`, and `releases` labels via NS records at Porkbun to:
+All `autobutler.org` records live in `digitalocean/autobutler/dns.tf` (GitHub Pages apex `A` records, `www`/`quark`/
+`demo` `CNAME`s, Porkbun email forwarding `MX`/`SPF`/`DMARC`/`DKIM`, verification `TXT`s, plus `quark.cloud`,
+`quark.ts`, and `quark.releases`). Point the apex `autobutler.org` nameservers at Porkbun to:
 
 - `ns1.digitalocean.com`
 - `ns2.digitalocean.com`
 - `ns3.digitalocean.com`
+
+DigitalOcean requires apex nameservers on DigitalOcean to issue and renew Let's Encrypt certificates for Spaces CDN
+(`quark.releases.autobutler.org`). Apply and verify records against `@ns1.digitalocean.com` before switching apex
+nameservers.
 
 **Important — Headscale does NOT migrate automatically when DNS flips.** Before switching Porkbun NS records for
 `ts.autobutler.org`:

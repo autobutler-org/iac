@@ -17,7 +17,7 @@ variable "operator_ssh_public_key" {
 }
 
 variable "dns_zone" {
-  description = "Apex domain registered in DigitalOcean DNS. Only delegated labels (ts, cloud) point at DigitalOcean's nameservers from Porkbun."
+  description = "Apex domain managed in DigitalOcean DNS (full autobutler.org zone)."
   type        = string
   default     = "autobutler.org"
 }
