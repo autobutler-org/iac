@@ -40,9 +40,8 @@ variable "quark_headscale_admin_email" {
   default     = "admin@autobutler.org"
 }
 
-variable "quark_instance_version" {
-  description = "Tag of ghcr.io/autobutler-org/quark the public quark instance runs, bare semver. Renovate bumps it; see quark-instance.tf."
+variable "quark_instance_version_url" {
+  description = "Raw HTTPS URL of the pinned QUARK_VERSION file polled by quark-update.timer on the Droplet."
   type        = string
-  # renovate: datasource=docker depName=ghcr.io/autobutler-org/quark
-  default = "0.70.0"
+  default     = "https://raw.githubusercontent.com/autobutler-org/iac/main/digitalocean/autobutler/quark.version"
 }

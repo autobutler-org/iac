@@ -96,9 +96,20 @@ PostgreSQL cluster's `doadmin` credentials over the private VPC endpoint, so no 
 Interpolating the sensitive cluster password into `templatefile()` marks `digitalocean_droplet.this.user_data` as
 `(sensitive value)` in Terraform plan output.
 
-Because `quark.env` lives on the `prevent_destroy` Block Storage volume, subsequent `quark_instance_version` bumps
-replace the Droplet and rewrite `quark.env` from Terraform without losing `/var/lib/quark` or Caddy's ACME
-certificates.
+Because `quark.env` lives on the `prevent_destroy` Block Storage volume, subsequent cloud-init or infra changes replace
+the Droplet and rewrite `quark.env` from Terraform without losing `/var/lib/quark` or Caddy's ACME certificates.
+
+## In-place Quark updates (zero-secret host timer)
+
+`digitalocean/autobutler/quark.version` holds the pinned `QUARK_VERSION=<semver>` tag tracked by Renovate. Merging a
+version bump does **not** replace the Droplet:
+
+- A `quark-update.timer` unit on the Droplet polls `quark_instance_version_url` every minute (no GitHub Actions SSH
+  secret required).
+- `/usr/local/sbin/quark-update` pulls the new image while the old container keeps serving, ensures
+  `/mnt/quark-data/quark` ownership matches the image's runtime `UID:GID`, writes `/mnt/quark-data/config/quark.version`,
+  restarts `quark.service`, checks `http://127.0.0.1:8080/api/v0/auth/status`, prunes older Quark images on success, and
+  rolls back automatically on failure.
 
 ## Differences from Azure
 

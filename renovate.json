@@ -5,13 +5,22 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Image tags held in Terraform variables: the quark instance.",
+      "description": "Image tags held in Terraform variables: the Azure quark instance.",
       "managerFilePatterns": [
-        "/^azure/autobutler/variables\\.tf$/",
-        "/^digitalocean/autobutler/variables\\.tf$/"
+        "/^azure/autobutler/variables\\.tf$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+default\\s*=\\s*\"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Pinned Quark image tag deployed in place by quark-update.timer on DigitalOcean.",
+      "managerFilePatterns": [
+        "/^digitalocean/autobutler/quark\\.version$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+QUARK_VERSION=(?<currentValue>\\S+)"
       ]
     }
   ],
