@@ -1,9 +1,10 @@
 # Stateless compute host running Quark and Caddy in Docker containers.
 #
-# No lifecycle.prevent_destroy here by design: mirroring Azure Container Instances, a
-# var.quark_version bump replaces the Droplet while keeping the Block Storage volume,
-# Reserved IP, and Managed PostgreSQL cluster intact. Because volume_ids is set inline,
-# the volume is attached before cloud-init runs.
+# No lifecycle.prevent_destroy here by design: Quark version bumps happen in place via
+# quark-update.timer without replacing the Droplet, while cloud-init or infra changes
+# replace the Droplet and keep the Block Storage volume, Reserved IP, and Managed
+# PostgreSQL cluster intact. Because volume_ids is set inline, the volume is attached
+# before cloud-init runs.
 resource "digitalocean_droplet" "this" {
   name       = var.name
   region     = var.region

@@ -193,16 +193,15 @@ Change it there, not here. Renovate's runs, logs and job status are on the
   `github-actions` (the action versions the workflows pin), `terraform` (the `azurerm`
   provider constraint) and `npm` (`markdownlint-cli2`, the one devDependency). The fourth
   entry is the custom manager below.
-- A regex manager that reads every `# renovate:` comment in `azure/autobutler/variables.tf` and
-  `digitalocean/autobutler/variables.tf`. Today each has one, above `quark_instance_version`, tracking
-  `ghcr.io/autobutler-org/quark` tags. Keep the comment directly above its `default` line, or Renovate stops seeing
-  the version.
+- Two regex managers: one reads `# renovate:` comments in `azure/autobutler/variables.tf` (above
+  `quark_instance_version`) and one reads `digitalocean/autobutler/quark.version` (above `QUARK_VERSION`), both
+  tracking `ghcr.io/autobutler-org/quark` tags. Keep the `# renovate:` comment directly above the pinned value, or
+  Renovate stops seeing the version.
 - A rule that auto-merges quark image bumps as soon as a tag is published, outside the
-  daily 4am window. The merge to `main` runs `apply.yml`, so a new quark release deploys
-  without anyone touching it. This needs "Allow auto-merge" on in the repo settings, and
-  the required checks on `main` passing. Required reviewers on the `production`
-  environment would hold every one of those applies for approval. Nothing else
-  auto-merges.
+  daily 4am window. On DigitalOcean, `quark-update.timer` polls `digitalocean/autobutler/quark.version` on `main` and
+  restarts `quark.service` in place (no Droplet replacement); on Azure, the merge to `main` runs `apply.yml`. This
+  needs "Allow auto-merge" on in the repo settings, and the required checks on `main` passing. Required reviewers on
+  the `production` environment would hold every one of those applies for approval. Nothing else auto-merges.
 
 A `markdownlint-cli2` bump can fail `check/markdown` on Markdown nobody edited, because a
 minor release may add or tighten rules. That is the tool working. Fix the prose, or turn

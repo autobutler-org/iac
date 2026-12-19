@@ -5,7 +5,7 @@ module "quark_instance" {
 
   name                  = "quark-instance"
   region                = var.region
-  quark_version         = var.quark_instance_version
+  quark_version_url     = var.quark_instance_version_url
   ssh_key_fingerprints  = [digitalocean_ssh_key.operator.fingerprint]
   postgres_enabled      = true
   database_backend      = "postgres"

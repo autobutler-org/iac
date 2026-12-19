@@ -2,7 +2,8 @@
 # data on a Block Storage volume and an optional Managed PostgreSQL 17 cluster in the
 # same VPC.
 #
-# Bumping var.quark_version updates user_data and replaces the Droplet while leaving the
+# Quark version bumps are rolled out in place by quark-update.timer without replacing the
+# Droplet; only infrastructure or cloud-init changes replace the Droplet while leaving the
 # prevent_destroy Block Storage volume, Reserved IP, and Managed PostgreSQL untouched.
 terraform {
   required_version = ">= 1.16"
@@ -20,6 +21,7 @@ locals {
   postgres_database = "quark"
   data_mount_path   = "/mnt/quark-data"
   env_file_path     = "${local.data_mount_path}/config/quark.env"
+  version_file_path = "${local.data_mount_path}/config/quark.version"
 
   # DigitalOcean Managed PostgreSQL defaults synchronous_commit = off on single-node
   # clusters, which Quark's startup durability check refuses.
@@ -33,13 +35,15 @@ locals {
   ) : ""
 
   setup_script = templatefile("${path.module}/templates/setup-quark.bash.tftpl", {
-    hostname         = local.hostname
-    admin_username   = var.admin_username
-    volume_name      = digitalocean_volume.data.name
-    data_mount_path  = local.data_mount_path
-    env_file_path    = local.env_file_path
-    quark_version    = var.quark_version
-    database_backend = var.database_backend
-    database_url     = local.database_url
+    hostname              = local.hostname
+    admin_username        = var.admin_username
+    volume_name           = digitalocean_volume.data.name
+    data_mount_path       = local.data_mount_path
+    env_file_path         = local.env_file_path
+    version_file_path     = local.version_file_path
+    quark_version_url     = var.quark_version_url
+    quark_update_interval = var.quark_update_interval
+    database_backend      = var.database_backend
+    database_url          = local.database_url
   })
 }

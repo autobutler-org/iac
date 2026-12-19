@@ -38,9 +38,15 @@ variable "allowed_ssh_cidrs" {
   default     = ["0.0.0.0/0", "::/0"]
 }
 
-variable "quark_version" {
-  description = "Tag of ghcr.io/autobutler-org/quark to run (bare semver, no leading v). Changing it replaces the Droplet while preserving the data volume."
+variable "quark_version_url" {
+  description = "Raw HTTPS URL of the pinned QUARK_VERSION=<semver> file polled by quark-update.timer for in-place container upgrades."
   type        = string
+}
+
+variable "quark_update_interval" {
+  description = "Systemd timer interval (OnUnitActiveSec) for polling quark_version_url."
+  type        = string
+  default     = "1min"
 }
 
 variable "data_volume_size_gb" {
