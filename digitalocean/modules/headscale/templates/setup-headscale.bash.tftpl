@@ -1,0 +1,295 @@
+#!/bin/bash
+# Headscale + provisioning service -- DigitalOcean Droplet setup script.
+#
+# Runs as root via cloud-init user_data. Rendered by templatefile() in main.tf, so the two
+# variable syntaxes collide:
+#
+#     $${name}    Terraform substitutes this at plan time
+#     $$${name}   renders to a literal $${name} -- the shell expands it at run time
+#
+# Persistent state (/var/lib/headscale and /etc/letsencrypt) lives on a separate Block
+# Storage volume mounted below before Headscale or certbot are installed, so replacing the
+# Droplet preserves the tailnet, household key, and TLS certificates.
+set -euox pipefail
+
+DOMAIN="${domain}"
+ADMIN_EMAIL='${admin_email}'
+ADMIN_USER="${admin_username}"
+VOLUME_DEV="/dev/disk/by-id/scsi-0DO_Volume_${volume_name}"
+MOUNT_PATH="${data_mount_path}"
+
+# -- Helpers ---------------------------------------------------------------
+log() { echo "[setup] $*"; }
+retry() {
+  local n=0
+  until [ "$n" -ge 5 ]; do
+    "$@" && return 0
+    n=$((n+1))
+    log "Retrying ($n/5)..."
+    sleep 5
+  done
+  return 1
+}
+
+# -- 0. Non-root admin user and persistent volume --------------------------
+if ! id "$${ADMIN_USER}" >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash --groups sudo "$${ADMIN_USER}"
+  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$${ADMIN_USER}" > "/etc/sudoers.d/90-$${ADMIN_USER}"
+  chmod 0440 "/etc/sudoers.d/90-$${ADMIN_USER}"
+fi
+if [ -f /root/.ssh/authorized_keys ]; then
+  install -d -m 0700 -o "$${ADMIN_USER}" -g "$${ADMIN_USER}" "/home/$${ADMIN_USER}/.ssh"
+  install -m 0600 -o "$${ADMIN_USER}" -g "$${ADMIN_USER}" \
+    /root/.ssh/authorized_keys "/home/$${ADMIN_USER}/.ssh/authorized_keys"
+fi
+
+for i in $(seq 1 60); do
+  [ -b "$${VOLUME_DEV}" ] && break
+  sleep 1
+done
+if [ ! -b "$${VOLUME_DEV}" ]; then
+  echo "ERROR: expected Block Storage volume at $${VOLUME_DEV}" >&2
+  exit 1
+fi
+if ! blkid "$${VOLUME_DEV}" >/dev/null 2>&1; then
+  mkfs.ext4 -F -L headscaledata "$${VOLUME_DEV}"
+fi
+mkdir -p "$${MOUNT_PATH}"
+if ! grep -qsF "$${VOLUME_DEV} $${MOUNT_PATH} " /etc/fstab; then
+  echo "$${VOLUME_DEV} $${MOUNT_PATH} ext4 defaults,nofail,discard 0 2" >> /etc/fstab
+fi
+if ! mountpoint -q "$${MOUNT_PATH}"; then
+  mount "$${MOUNT_PATH}"
+fi
+
+mkdir -p "$${MOUNT_PATH}/headscale" "$${MOUNT_PATH}/letsencrypt" /var/lib/headscale /etc/letsencrypt
+if ! grep -qsF "$${MOUNT_PATH}/headscale /var/lib/headscale " /etc/fstab; then
+  echo "$${MOUNT_PATH}/headscale /var/lib/headscale none bind,nofail 0 0" >> /etc/fstab
+fi
+if ! grep -qsF "$${MOUNT_PATH}/letsencrypt /etc/letsencrypt " /etc/fstab; then
+  echo "$${MOUNT_PATH}/letsencrypt /etc/letsencrypt none bind,nofail 0 0" >> /etc/fstab
+fi
+mountpoint -q /var/lib/headscale || mount /var/lib/headscale
+mountpoint -q /etc/letsencrypt || mount /etc/letsencrypt
+
+# -- 1. System packages ----------------------------------------------------
+log "Installing system packages..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq \
+  -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+  curl wget jq git nginx certbot python3-certbot-nginx \
+  ca-certificates gnupg lsb-release
+
+# -- 2. Go -----------------------------------------------------------------
+log "Installing Go..."
+GO_VERSION=${go_version}
+wget -q -O /tmp/go.tar.gz "https://go.dev/dl/go$${GO_VERSION}.linux-${arch}.tar.gz"
+rm -rf /usr/local/go
+tar -C /usr/local -xzf /tmp/go.tar.gz
+export PATH=/usr/local/go/bin:$PATH
+export GOPATH=/root/go
+export GOMODCACHE=/root/go/pkg/mod
+go version
+
+# -- 3. Headscale ----------------------------------------------------------
+log "Installing Headscale..."
+HS_VERSION=${headscale_version}
+HS_VER="$${HS_VERSION#v}"
+retry wget -q -O /tmp/headscale.deb \
+  "https://github.com/juanfont/headscale/releases/download/$${HS_VERSION}/headscale_$${HS_VER}_linux_${arch}.deb"
+
+HOUSEHOLD_KEY_FILE=/var/lib/headscale/provisioning-household.key
+HS_INSTALLED="$(dpkg-query -W -f='$${Version}' headscale 2>/dev/null || true)"
+if [ -f /var/lib/headscale/db.sqlite ] && [ "$${HS_INSTALLED}" != "$${HS_VER}" ]; then
+  systemctl stop headscale || true
+  BAK_SUFFIX="$${HS_INSTALLED:-unknown}.bak"
+  cp -a /var/lib/headscale/db.sqlite "/var/lib/headscale/db.sqlite.$${BAK_SUFFIX}"
+  if [ -f "$${HOUSEHOLD_KEY_FILE}" ]; then
+    cp -a "$${HOUSEHOLD_KEY_FILE}" "$${HOUSEHOLD_KEY_FILE}.$${BAK_SUFFIX}"
+  fi
+  log "Backed up the $${HS_INSTALLED} database and household key before installing $${HS_VER}."
+fi
+dpkg -i --force-confdef --force-confold /tmp/headscale.deb
+
+mkdir -p /etc/headscale /var/lib/headscale
+chown -R headscale:headscale /var/lib/headscale
+
+cat > /etc/headscale/config.yaml <<EOF
+server_url: https://$${DOMAIN}
+listen_addr: 127.0.0.1:8080
+grpc_listen_addr: 127.0.0.1:50443
+metrics_listen_addr: 127.0.0.1:9090
+
+log:
+  level: info
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+
+dns:
+  override_local_dns: true
+  nameservers:
+    global:
+      - 1.1.1.1
+  base_domain: ${base_domain}
+
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: true
+  update_frequency: 3h
+
+policy:
+  mode: file
+  path: /etc/headscale/policy.hujson
+EOF
+
+cat > /etc/headscale/policy.hujson <<'POLICY'
+{
+  "grants": [
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80"] }
+  ]
+}
+POLICY
+
+systemctl enable headscale
+systemctl restart headscale
+log "Headscale started."
+
+# -- 4. Nginx (HTTP only first -- TLS after DNS propagates) ----------------
+log "Configuring Nginx..."
+rm -f /etc/nginx/sites-enabled/default
+
+cat > /etc/nginx/sites-available/headscale <<EOF
+server {
+    listen 80;
+    server_name $${DOMAIN};
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+    location /provision {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+EOF
+ln -sf /etc/nginx/sites-available/headscale /etc/nginx/sites-enabled/headscale
+nginx -t
+systemctl reload nginx
+log "Nginx configured (HTTP only, TLS pending DNS)."
+
+# -- 5. TLS -- deliberately non-fatal, retried by a timer ---------------------
+CERTBOT_CMD="certbot --nginx -d $${DOMAIN} --non-interactive --agree-tos -m $${ADMIN_EMAIL} --redirect"
+
+cat > /etc/systemd/system/headscale-certbot.service <<EOF
+[Unit]
+Description=Obtain the TLS certificate for $${DOMAIN} once its DNS resolves
+ConditionPathExists=!/etc/letsencrypt/live/$${DOMAIN}/fullchain.pem
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/$${CERTBOT_CMD}
+EOF
+
+cat > /etc/systemd/system/headscale-certbot.timer <<'EOF'
+[Unit]
+Description=Retry the headscale TLS certificate until one exists
+
+[Timer]
+OnCalendar=*:0/20
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now headscale-certbot.timer
+
+log "Attempting TLS certificate (non-fatal if DNS not propagated yet)..."
+$${CERTBOT_CMD} \
+  && log "TLS certificate issued." \
+  || log "WARNING: certbot failed, most likely because DNS does not point here yet. headscale-certbot.timer retries every 20 minutes; see: journalctl -u headscale-certbot"
+
+# -- 6. Provisioning service -----------------------------------------------
+rm -rf ${source_dir}
+git clone --depth 1 --branch ${repo_ref} ${repo_url} ${source_dir}
+
+# The service is a Go module of its own in a subdirectory, with no go.mod at the repository
+# root, so the build runs from inside it.
+cd ${source_dir}/${provisioning_package}
+GOPATH=/root/go GOMODCACHE=/root/go/pkg/mod GOCACHE=/root/go/cache \
+  /usr/local/go/bin/go build -o /usr/local/bin/${service_name} .
+log "Provisioning binary installed at /usr/local/bin/${service_name}"
+
+# -- 7. Provisioning service systemd unit ----------------------------------
+cat > /etc/systemd/system/${service_name}.service <<'UNIT'
+[Unit]
+Description=Quark Provisioning Service
+After=network.target headscale.service
+Requires=headscale.service
+
+[Service]
+Type=simple
+User=headscale
+Environment=PROVISIONING_LISTEN_ADDR=127.0.0.1:8081
+EnvironmentFile=${config_dir}/provisioning.env
+ExecStart=/usr/local/bin/${service_name}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# -- 8. Household key ------------------------------------------------------
+# Generated once on the persistent volume and never passed through Terraform or state.
+# Tracing is disabled so the key never appears in cloud-init logs.
+set +x
+if [ ! -s "$${HOUSEHOLD_KEY_FILE}" ]; then
+  KEY_TMP="$(mktemp /var/lib/headscale/.provisioning-household.key.XXXXXX)"
+  openssl rand -base64 48 > "$${KEY_TMP}"
+  chown headscale:headscale "$${KEY_TMP}"
+  mv -f "$${KEY_TMP}" "$${HOUSEHOLD_KEY_FILE}"
+  log "Generated a new household key at $${HOUSEHOLD_KEY_FILE}."
+fi
+mkdir -p ${config_dir}
+ENV_TMP="$(mktemp ${config_dir}/.provisioning.env.XXXXXX)"
+HOUSEHOLD_KEY="$(<"$${HOUSEHOLD_KEY_FILE}")"
+printf 'PROVISIONING_HOUSEHOLD_KEY=%s\n' "$${HOUSEHOLD_KEY}" > "$${ENV_TMP}"
+unset HOUSEHOLD_KEY
+chown headscale:headscale "$${ENV_TMP}"
+mv -f "$${ENV_TMP}" ${config_dir}/provisioning.env
+set -x
+log "Wrote PROVISIONING_HOUSEHOLD_KEY to ${config_dir}/provisioning.env."
+
+# -- 9. Start --------------------------------------------------------------
+systemctl daemon-reload
+systemctl enable ${service_name}
+systemctl restart ${service_name}
+
+log "Setup complete. Public IP: $(curl -s ifconfig.me || true)"

@@ -1,0 +1,141 @@
+#!/bin/bash
+# Quark + Caddy on a DigitalOcean Droplet -- cloud-init setup script.
+#
+# Rendered by templatefile() in main.tf:
+#     $${name}    Terraform substitutes this at plan time
+#     $$${name}   renders to a literal $${name} -- the shell expands it at run time
+set -euox pipefail
+
+readonly HOSTNAME_FQDN="${hostname}"
+readonly ADMIN_USER="${admin_username}"
+readonly VOLUME_DEV="/dev/disk/by-id/scsi-0DO_Volume_${volume_name}"
+readonly MOUNT_PATH="${data_mount_path}"
+readonly ENV_FILE="${env_file_path}"
+readonly QUARK_VERSION="${quark_version}"
+readonly DB_BACKEND="${database_backend}"
+
+log() { echo "[setup-quark] $*"; }
+
+# -- 1. System packages ----------------------------------------------------
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq docker.io ca-certificates curl jq
+systemctl enable --now docker.service
+
+# -- 2. Non-root admin user ------------------------------------------------
+if ! id "$${ADMIN_USER}" >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash --groups sudo,docker "$${ADMIN_USER}"
+  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$${ADMIN_USER}" > "/etc/sudoers.d/90-$${ADMIN_USER}"
+  chmod 0440 "/etc/sudoers.d/90-$${ADMIN_USER}"
+fi
+if [ -f /root/.ssh/authorized_keys ]; then
+  install -d -m 0700 -o "$${ADMIN_USER}" -g "$${ADMIN_USER}" "/home/$${ADMIN_USER}/.ssh"
+  install -m 0600 -o "$${ADMIN_USER}" -g "$${ADMIN_USER}" \
+    /root/.ssh/authorized_keys "/home/$${ADMIN_USER}/.ssh/authorized_keys"
+fi
+
+# -- 3. Persistent Block Storage volume ------------------------------------
+for i in $(seq 1 60); do
+  [ -b "$${VOLUME_DEV}" ] && break
+  sleep 1
+done
+if [ ! -b "$${VOLUME_DEV}" ]; then
+  echo "ERROR: expected Block Storage volume at $${VOLUME_DEV}" >&2
+  exit 1
+fi
+if ! blkid "$${VOLUME_DEV}" >/dev/null 2>&1; then
+  mkfs.ext4 -F -L quarkdata "$${VOLUME_DEV}"
+fi
+mkdir -p "$${MOUNT_PATH}"
+if ! grep -qsF "$${VOLUME_DEV} $${MOUNT_PATH} " /etc/fstab; then
+  echo "$${VOLUME_DEV} $${MOUNT_PATH} ext4 defaults,nofail,discard 0 2" >> /etc/fstab
+fi
+if ! mountpoint -q "$${MOUNT_PATH}"; then
+  mount "$${MOUNT_PATH}"
+fi
+
+install -d -m 0750 "$${MOUNT_PATH}/quark"
+install -d -m 0750 "$${MOUNT_PATH}/caddy"
+install -d -m 0700 -o root -g root "$${MOUNT_PATH}/config"
+
+# -- 4. systemd units ------------------------------------------------------
+cat > /etc/systemd/system/caddy.service <<UNIT
+[Unit]
+Description=Caddy TLS reverse proxy for Quark
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f caddy
+ExecStart=/usr/bin/docker run --rm --name caddy --network host \\
+  -v $${MOUNT_PATH}/caddy:/data \\
+  ghcr.io/autobutler-org/caddy:2 \\
+  caddy reverse-proxy --from $${HOSTNAME_FQDN} --to localhost:8080
+ExecStop=/usr/bin/docker stop caddy
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+if [ "$${DB_BACKEND}" = "postgres" ]; then
+  cat > /etc/systemd/system/quark.service <<UNIT
+[Unit]
+Description=Quark server
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'test -s $${ENV_FILE} || { echo "Missing $${ENV_FILE}: seed QUARK_DATABASE_URL and run systemctl restart quark" >&2; exit 1; }'
+ExecStartPre=-/usr/bin/docker rm -f quark
+ExecStart=/usr/bin/docker run --rm --name quark --network host \\
+  -e QUARK_DB_BACKEND=postgres \\
+  --env-file $${ENV_FILE} \\
+  -v $${MOUNT_PATH}/quark:/var/lib/quark \\
+  ghcr.io/autobutler-org/quark:$${QUARK_VERSION}
+ExecStop=/usr/bin/docker stop quark
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+else
+  cat > /etc/systemd/system/quark.service <<UNIT
+[Unit]
+Description=Quark server
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f quark
+ExecStart=/usr/bin/docker run --rm --name quark --network host \\
+  -v $${MOUNT_PATH}/quark:/var/lib/quark \\
+  ghcr.io/autobutler-org/quark:$${QUARK_VERSION}
+ExecStop=/usr/bin/docker stop quark
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+fi
+
+systemctl daemon-reload
+systemctl enable --now caddy.service
+systemctl enable quark.service
+
+if [ "$${DB_BACKEND}" = "postgres" ] && [ ! -s "$${ENV_FILE}" ]; then
+  log "WARNING: $${ENV_FILE} is missing or empty. Seed QUARK_DATABASE_URL there and run: systemctl start quark.service"
+else
+  systemctl restart quark.service
+fi
+
+log "Quark instance setup complete for https://$${HOSTNAME_FQDN}"

@@ -160,3 +160,118 @@ jobs:
               await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
             }
 
+  # Parallel DigitalOcean plan against the real DigitalOcean API (using secrets in the
+  # production environment) and the existing stautobutlertfstate Azure backend (via the
+  # same OIDC login as the Azure job above).
+  plan-digitalocean:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Login to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          SPACES_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          SPACES_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+        run: |
+          make do/init
+
+      - name: Plan
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          SPACES_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          SPACES_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+        run: |
+          make do/plan
+
+      - name: Render plan
+        run: |
+          make do/plan/show > plan-do.txt
+
+      - name: Write plan to job summary
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "<details><summary>DigitalOcean Terraform plan for \`${COMMIT_SHA}\`</summary>"
+            echo
+            echo '```terraform'
+            cat plan-do.txt
+            echo '```'
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment plan on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+
+            const BODY_LIMIT = 60000;
+            const MARKER = '<!-- terraform-plan-digitalocean -->';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const plan = fs.readFileSync('plan-do.txt', 'utf8');
+
+            const summaryLine =
+              plan.split('\n').reverse().find(l => /^(Plan:|No changes\.|Error:)/.test(l.trim()))
+              ?? 'Plan summary not found -- see the full output.';
+
+            const body = plan.length <= BODY_LIMIT
+              ? [
+                  MARKER,
+                  `### DigitalOcean Terraform plan \`${context.sha.slice(0, 7)}\``,
+                  '',
+                  `**${summaryLine.trim()}**`,
+                  '',
+                  '<details><summary>Full plan</summary>',
+                  '',
+                  '```terraform',
+                  plan,
+                  '```',
+                  '',
+                  '</details>',
+                ].join('\n')
+              : [
+                  MARKER,
+                  `### DigitalOcean Terraform plan \`${context.sha.slice(0, 7)}\``,
+                  '',
+                  `**${summaryLine.trim()}**`,
+                  '',
+                  `The full plan is ${plan.length.toLocaleString()} characters, past the ` +
+                  `${BODY_LIMIT.toLocaleString()}-character limit for a comment, so it is not inlined here.`,
+                  '',
+                  `**[Job summary and logs for this run](${runUrl})** -- the complete plan is rendered there.`,
+                ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const existing = comments.find(c => c.body.includes(MARKER));
+
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
+

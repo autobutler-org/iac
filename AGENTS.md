@@ -27,7 +27,9 @@ Terraform.
 
 ```text
 azure/<subscription>/     one Azure subscription, one root module, one state file
-modules/<name>/           shared modules, referenced with a relative source
+digitalocean/autobutler/  parallel DigitalOcean root module (Quark resources only)
+digitalocean/modules/     shared DigitalOcean modules, referenced with a relative source
+modules/<name>/           shared Azure modules, referenced with a relative source
 bootstrap/                Bicep for the terraform state backend
 provisioning/             the provisioning service, a standalone Go module the headscale VM builds
 ```
@@ -74,6 +76,9 @@ make generate-resources-from-imports   # plan -generate-config-out=generated.tf
 make import-resource RESOURCE_PATH=... RESOURCE_ID=...
 make bootstrap/whatif                  # preview the state backend deployment
 make bootstrap                         # create the state backend (once, before anything)
+make do/init                           # init DigitalOcean root module (stautobutlertfstate)
+make do/plan                           # plan DigitalOcean changes (writes planfile.tfplan)
+make do/lock                           # regenerate four-platform DigitalOcean lock file
 ```
 
 The Makefile needs GNU Make 3.82+ for `.ONESHELL:` — macOS ships 3.81 as `/usr/bin/make`,
@@ -107,8 +112,8 @@ Five workflows in `.github/workflows/`:
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `check.yml` | PR to `main`, push to `main`, manual | `make check/format`, `check/lint`, `check/markdown`, `check/bicep`, `check/validate`, `check/go` |
-| `plan.yml` | PR to `main` | `make init` + `make plan`; posts the plan to the job summary and a sticky PR comment |
-| `apply.yml` | push to `main`, manual | `make init` + `make plan` + `make apply-from-planfile`, in one job |
+| `plan.yml` | PR to `main` | Parallel `plan` (Azure) and `plan-digitalocean` jobs; posts each plan to the job summary and a sticky PR comment |
+| `apply.yml` | push to `main`, manual | Parallel `apply` (Azure) and `apply-digitalocean` jobs; each plans and applies in one job |
 | `codeql.yml` | PR to `main`, push to `main`, weekly, manual | CodeQL on the `actions` language — the workflows themselves, nothing else |
 | `mirror-caddy.yml` | push to `main` changing it, weekly, manual | Copies `docker.io/library/caddy:2` to `ghcr.io/autobutler-org/caddy:2`, which ACI pulls; the package must be public |
 
@@ -134,12 +139,15 @@ Authentication is OIDC via `azure/login`. There is no client secret anywhere:
 *variables*, none of which is sensitive. `bootstrap/github-oidc.bash` creates the app
 registration and federated credentials this depends on.
 
-No workflow reads an Actions secret. A `TF_VAR` lands in the planfile and in state,
+Azure workflows read no Actions secret. A `TF_VAR` lands in the planfile and in state,
 so anything that must stay confidential comes from a data source such as Key Vault, or is
 generated where it is used (the headscale household key, see `modules/headscale/README.md`),
 never from a `TF_VAR`. A secret Azure needs at create time, like a PostgreSQL admin
 password, is an `ephemeral` resource passed only to write-only (`*_wo`) arguments, so it
-reaches neither the planfile nor state (see `modules/factory/postgresql.tf`).
+reaches neither the planfile nor state (see `modules/factory/postgresql.tf`). The DigitalOcean
+jobs in `plan.yml` and `apply.yml` read `DIGITALOCEAN_TOKEN`, `SPACES_ACCESS_KEY_ID`, and
+`SPACES_SECRET_ACCESS_KEY` from the `production` environment because DigitalOcean does not
+offer native GitHub Actions OIDC federation.
 
 `concurrency` differs between the two on purpose: a superseded plan is cancelled, an apply
 never is. A half-applied change is worse than a queued one.
@@ -185,10 +193,10 @@ Change it there, not here. Renovate's runs, logs and job status are on the
   `github-actions` (the action versions the workflows pin), `terraform` (the `azurerm`
   provider constraint) and `npm` (`markdownlint-cli2`, the one devDependency). The fourth
   entry is the custom manager below.
-- A regex manager that reads every `# renovate:` comment in `azure/autobutler/variables.tf`.
-  Today there is one, above `quark_instance_version`, tracking `ghcr.io/autobutler-org/quark`
-  tags. Keep the comment directly above its `default` line, or Renovate stops seeing the
-  version.
+- A regex manager that reads every `# renovate:` comment in `azure/autobutler/variables.tf` and
+  `digitalocean/autobutler/variables.tf`. Today each has one, above `quark_instance_version`, tracking
+  `ghcr.io/autobutler-org/quark` tags. Keep the comment directly above its `default` line, or Renovate stops seeing
+  the version.
 - A rule that auto-merges quark image bumps as soon as a tag is published, outside the
   daily 4am window. The merge to `main` runs `apply.yml`, so a new quark release deploys
   without anyone touching it. This needs "Allow auto-merge" on in the repo settings, and
