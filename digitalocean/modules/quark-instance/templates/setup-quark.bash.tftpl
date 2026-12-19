@@ -54,7 +54,14 @@ if ! mountpoint -q "$${MOUNT_PATH}"; then
   mount "$${MOUNT_PATH}"
 fi
 
-install -d -m 0750 "$${MOUNT_PATH}/quark"
+QUARK_IMAGE="ghcr.io/autobutler-org/quark:$${QUARK_VERSION}"
+docker pull -q "$${QUARK_IMAGE}"
+QUARK_UID="$(docker run --rm --entrypoint id "$${QUARK_IMAGE}" -u)"
+QUARK_GID="$(docker run --rm --entrypoint id "$${QUARK_IMAGE}" -g)"
+install -d -m 0750 -o "$${QUARK_UID}" -g "$${QUARK_GID}" "$${MOUNT_PATH}/quark"
+if [ "$(stat -c '%u:%g' "$${MOUNT_PATH}/quark")" != "$${QUARK_UID}:$${QUARK_GID}" ]; then
+  chown -R "$${QUARK_UID}:$${QUARK_GID}" "$${MOUNT_PATH}/quark"
+fi
 install -d -m 0750 "$${MOUNT_PATH}/caddy"
 install -d -m 0700 -o root -g root "$${MOUNT_PATH}/config"
 
