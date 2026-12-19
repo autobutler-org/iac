@@ -175,7 +175,7 @@ bootstrap: want-az az-login ## Deploy the terraform state backend (run once, bef
 
 ##@ Checks
 
-check: check/format check/lint check/markdown check/bicep check/validate ## Everything CI checks, in one target
+check: check/format check/lint check/markdown check/bicep check/validate check/go ## Everything CI checks, in one target
 
 check/format: want-terraform ## Fail if any HCL is unformatted
 	echo "[$@] azure/ modules/"
@@ -206,6 +206,19 @@ check/validate: subscription-required want-terraform ## Validate with no Azure c
 	# with no Azure identity, still gets format, lint and validate.
 	terraform -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
 	terraform -chdir=$(TF_DIR) validate $(EXTRA_TF_ARGS)
+
+check/go: want-go want-gofmt ## Format-check, vet, build and test the provisioning service
+	echo "[$@] provisioning/"
+	# The repo's one Go module, which the headscale VM builds from source (see
+	# modules/headscale). gofmt -l lists the files it would rewrite, so any output fails.
+	unformatted="$$(gofmt -l provisioning/)"
+	if [ -n "$$unformatted" ]; then
+		echo "$$unformatted" >&2
+		exit 1
+	fi
+	go -C provisioning vet ./...
+	go -C provisioning build -o /dev/null ./...
+	go -C provisioning test ./...
 
 fix: fix/format fix/lint fix/markdown ## Fix what can be fixed automatically
 
@@ -281,6 +294,7 @@ want-%:
 			terraform) echo "  Install: brew install terraform" >&2 ;;
 			tflint)    echo "  Install: brew install tflint" >&2 ;;
 			az)        echo "  Install: brew install azure-cli" >&2 ;;
+			go|gofmt)  echo "  Install: brew install go" >&2 ;;
 			jq)        echo "  Install: brew install jq" >&2 ;;
 			npx)       echo "  Install: brew install node, then 'npm ci' in the repo root" >&2 ;;
 			*)         echo "  No install hint recorded for $*. Add one to the want-% rule." >&2 ;;

@@ -1,6 +1,7 @@
 # iac
 
-Azure infrastructure for autobutler-org, as Terraform against the `azurerm` provider.
+Azure infrastructure for autobutler-org, as Terraform against the `azurerm` provider, plus
+the source of the one service that infrastructure builds itself: `provisioning/`.
 
 `AGENTS.md` is the rules and commands. This file is the reasoning.
 
@@ -10,6 +11,7 @@ Azure infrastructure for autobutler-org, as Terraform against the `azurerm` prov
 azure/<subscription>/     one Azure subscription, one root module, one state file
 modules/<name>/           shared modules, referenced with a relative source
 bootstrap/                Bicep for the terraform state backend, and the CI identity script
+provisioning/             the headscale VM's provisioning service, a standalone Go module
 .github/workflows/        check on PRs, plan on PRs, apply on push to main
 ```
 
@@ -153,6 +155,19 @@ These resources predate this repo. They were adopted through `import` blocks rat
 created, and that adoption is done — state holds all three and `make plan` is clean. The
 `import` blocks have been removed; see "Adopting an existing resource" for the loop to
 follow next time.
+
+### Provisioning service
+
+`provisioning/` is the one Go module here: the service on the headscale VM that mints
+pre-auth keys for Quarks (`modules/headscale/README.md` has its contract). It lived in
+quark as `cmd/provisioning/` until autobutler-org/quark#4610. It imports nothing from
+quark, ships in no quark release, and the only thing that deploys it is the headscale
+module, whose setup script clones a repository and compiles it on the VM. Keeping the
+source beside that module means a change to the service and a change to how it runs are
+one pull request, and quark's `cmd/` holds only the binary quark ships.
+
+`check.yml` builds and tests it with `make check/go`. CodeQL still scans only `actions`;
+adding Go there is a separate decision, not a side effect of the move.
 
 ### GoatCounter
 
