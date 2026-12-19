@@ -4,6 +4,8 @@
 module "quark" {
   source = "../modules/quark"
 
-  bucket_name = "autobutler-quark-releases"
-  region      = var.region
+  bucket_name     = "autobutler-quark-releases"
+  region          = var.region
+  dns_zone_name   = digitalocean_domain.autobutler.name
+  dns_record_name = "quark.releases"
 }
