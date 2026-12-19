@@ -158,3 +158,22 @@ az lock delete --name no-accidental-deletion \
   --resource-group autobutler-tfstate --resource-name stautobutlertfstate \
   --namespace Microsoft.Storage --resource-type storageAccounts
 ```
+
+## DigitalOcean Spaces state backend
+
+`digitalocean/autobutler/` keeps its state in a private, versioned DigitalOcean Space (`autobutler-tfstate` in `nyc3`)
+with Terraform's S3 backend (`use_lockfile = true`), so DigitalOcean CI jobs need no Azure login.
+
+```bash
+export SPACES_ACCESS_KEY_ID="<full-access-spaces-key>"
+export SPACES_SECRET_ACCESS_KEY="<full-access-spaces-secret>"
+
+make bootstrap/do                             # create bucket, enable versioning, probe locking
+./bootstrap/digitalocean-state.bash migrate   # one-time copy from stautobutlertfstate (verifies SHA-256)
+./bootstrap/digitalocean-state.bash doctor    # read-only check of ACL, versioning, and state object
+```
+
+`digitalocean-state.bash` uses `curl --aws-sigv4`, `openssl`, and `jq` (plus `az` for `migrate` only). Credentials
+are passed through a `0600` temp config file deleted on exit, so secrets never appear in process arguments or output.
+`migrate` refuses to overwrite an existing Spaces state object unless `--force` is passed, and leaves the Azure blob
+untouched as a backup.

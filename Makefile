@@ -153,8 +153,14 @@ generate-resources-from-imports: ## Draft resource blocks for the import blocks 
 
 ##@ DigitalOcean
 
-do/init: want-terraform want-az az-login do-auth ## Init DigitalOcean terraform
+define do_s3_env
+export AWS_ACCESS_KEY_ID="$$SPACES_ACCESS_KEY_ID"
+export AWS_SECRET_ACCESS_KEY="$$SPACES_SECRET_ACCESS_KEY"
+endef
+
+do/init: want-terraform do-auth ## Init DigitalOcean terraform
 	echo "[$@] $(DO_DIR)"
+	$(do_s3_env)
 	set +e
 	terraform -chdir=$(DO_DIR) init -reconfigure $(EXTRA_TF_ARGS)
 	exit_code=$$?
@@ -165,8 +171,9 @@ do/init: want-terraform want-az az-login do-auth ## Init DigitalOcean terraform
 		exit $$exit_code
 	fi
 
-do/plan: want-terraform want-az az-login do-auth ## Plan DigitalOcean changes, writing planfile.tfplan
+do/plan: want-terraform do-auth ## Plan DigitalOcean changes, writing planfile.tfplan
 	echo "[$@] $(DO_DIR)"
+	$(do_s3_env)
 	set +e
 	terraform -chdir=$(DO_DIR) plan -lock=false -out=$(PLANFILE) $(EXTRA_TF_ARGS)
 	exit_code=$$?
@@ -180,16 +187,18 @@ do/plan: want-terraform want-az az-login do-auth ## Plan DigitalOcean changes, w
 		exit $$exit_code
 	fi
 
-do/apply-from-source: want-terraform want-az az-login do-auth ## Apply DigitalOcean changes from source
+do/apply-from-source: want-terraform do-auth ## Apply DigitalOcean changes from source
 	echo "[$@] $(DO_DIR)"
+	$(do_s3_env)
 	terraform -chdir=$(DO_DIR) apply $(EXTRA_TF_ARGS)
 
-do/apply-from-planfile: want-terraform want-az az-login do-auth ## Apply DigitalOcean changes from planfile
+do/apply-from-planfile: want-terraform do-auth ## Apply DigitalOcean changes from planfile
 	echo "[$@] $(DO_DIR)"
 	if [[ ! -f "$(DO_DIR)/$(PLANFILE)" ]]; then
 		echo "[$@] $(DO_DIR) has no planfile, run 'make do/plan' first"
 		exit 1
 	fi
+	$(do_s3_env)
 	terraform -chdir=$(DO_DIR) apply $(EXTRA_TF_ARGS) $(PLANFILE)
 
 do/plan/show: want-terraform ## Print the DigitalOcean planfile in human-readable form
@@ -202,16 +211,18 @@ do/plan/show: want-terraform ## Print the DigitalOcean planfile in human-readabl
 do/refresh: ## Reconcile DigitalOcean state with reality, changing nothing else
 	$(MAKE) do/apply-from-source EXTRA_TF_ARGS="-refresh-only $(EXTRA_TF_ARGS)"
 
-do/destroy: want-terraform want-az az-login do-auth ## Destroy everything in the DigitalOcean state
+do/destroy: want-terraform do-auth ## Destroy everything in the DigitalOcean state
 	echo "[$@] $(DO_DIR)"
+	$(do_s3_env)
 	terraform -chdir=$(DO_DIR) destroy $(EXTRA_TF_ARGS)
 
 do/validate: want-terraform ## Validate DigitalOcean configuration (needs `make do/init` first)
 	echo "[$@] $(DO_DIR)"
 	terraform -chdir=$(DO_DIR) validate $(EXTRA_TF_ARGS)
 
-do/output: want-terraform want-az az-login do-auth ## Show DigitalOcean terraform outputs
+do/output: want-terraform do-auth ## Show DigitalOcean terraform outputs
 	echo "[$@] $(DO_DIR)"
+	$(do_s3_env)
 	terraform -chdir=$(DO_DIR) output $(EXTRA_TF_ARGS)
 
 do/lock: want-terraform ## Regenerate the DigitalOcean provider lock for all four supported platforms
@@ -250,6 +261,9 @@ bootstrap: want-az az-login ## Deploy the terraform state backend (run once, bef
 	echo
 	echo "[$@] state backend is up. Every root module's backend.tf already points at it;"
 	echo "[$@] run 'make init' to connect it."
+
+bootstrap/do: do-spaces-auth ## Create the private DigitalOcean Spaces state backend (idempotent)
+	./bootstrap/digitalocean-state.bash create
 
 ##@ Checks
 
@@ -373,6 +387,19 @@ do-auth:
 	done
 	if (( $${#missing[@]} > 0 )); then
 		echo "Error: missing DigitalOcean environment variable(s): $${missing[*]}" >&2
+		echo "  See digitalocean/autobutler/README.md for setup." >&2
+		exit 1
+	fi
+
+do-spaces-auth:
+	missing=()
+	for var in SPACES_ACCESS_KEY_ID SPACES_SECRET_ACCESS_KEY; do
+		if [[ -z "$${!var:-}" ]]; then
+			missing+=("$$var")
+		fi
+	done
+	if (( $${#missing[@]} > 0 )); then
+		echo "Error: missing Spaces environment variable(s): $${missing[*]}" >&2
 		echo "  See digitalocean/autobutler/README.md for setup." >&2
 		exit 1
 	fi
