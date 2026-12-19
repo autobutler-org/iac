@@ -1,8 +1,10 @@
 # `headscale` module
 
 Stands up a [headscale](https://github.com/juanfont/headscale) control server — a
-self-hosted Tailscale coordination server — plus quark's provisioning service, on a single
-Azure VM.
+self-hosted Tailscale coordination server — plus the provisioning service Quarks enroll
+through, on a single Azure VM. The service's source is `provisioning/` at the root of this
+repository; the setup script clones the repository at `provisioning_repo_ref` and compiles it
+on the VM.
 
 This file is the contract between the infrastructure and the quark codebase. If you are
 here to make quark talk to a server this module built, everything you need is below.
@@ -190,6 +192,11 @@ A first enrollment creates a household and returns `auth_key`, `household` and
   registration in the tailnet with it.
 - **The script is not idempotent in the strict sense** — it re-clones, rebuilds, and
   rewrites config on every run. It is safe to re-run; it is not free.
+- **A change to `provisioning/` deploys only through a tag.** The script clones
+  `provisioning_repo_url` at `provisioning_repo_ref` (`provisioning-v1.0.0` today, set in
+  `azure/autobutler/headscale.tf`) and builds the module in `provisioning_package`. Cut a new
+  `provisioning-v*` tag on `main` and move the pin to it; the tag must exist before that
+  change is applied, or `git clone --branch` fails the setup script.
 - **The VM is Arm64** (`Standard_B2pts_v2`). `var.vm_architecture` drives the image SKU and
   both downloads together, so the size cannot drift from what the script fetches.
 - **Memory is the constraint, not CPU.** 1 GiB, and the script compiles the Go binary on

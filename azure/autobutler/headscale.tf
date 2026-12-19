@@ -35,11 +35,14 @@ module "quark_headscale" {
   admin_username        = "quark"
   admin_ssh_public_key  = var.quark_headscale_ssh_public_key
 
-  # A release tag, never a branch: the setup script re-clones on every apply, and a merged
-  # branch gets deleted (the old feat/1876 pin failed that way). v0.43.0 is the release
-  # with quark#2358 (one headscale user per Quark, signed with PROVISIONING_HOUSEHOLD_KEY)
-  # and quark#1879 (no provisioning secret), matching the setup script's env.
-  provisioning_repo_ref = "v0.43.0"
+  # A tag, never a branch: the setup script re-clones on every apply, and a merged branch
+  # gets deleted (the old feat/1876 pin failed that way). The service's source is
+  # provisioning/ in this repository (moved from quark's cmd/provisioning/ in
+  # quark#4610), and provisioning-v1.0.0 is its first tag here. Its code is identical to
+  # quark v0.43.0's, the previous pin: quark#2358 (one headscale user per Quark, signed with
+  # PROVISIONING_HOUSEHOLD_KEY) and quark#1879 (no provisioning secret), matching the setup
+  # script's env. Cut a new provisioning-v* tag and move this pin to deploy a change.
+  provisioning_repo_ref = "provisioning-v1.0.0"
 
   # With the zone passed in, the module owns its own A record as an alias to the public IP
   # resource. That removes the apply -> read the IP -> create the record -> apply again

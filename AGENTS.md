@@ -165,8 +165,9 @@ as bare `#N`; those are quark issues, written before the move.
   `modules/headscale/variables.tf`, the toolchain the VM builds with. CI tests with the
   directive's version.
 - `make check/go` runs gofmt, `go vet`, `go build` and `go test`. CI runs the same target.
-- Until the headscale module's `provisioning_repo_url` points at this repo, the VM still
-  builds quark's copy at the `provisioning_repo_ref` tag, so a change here deploys nothing.
+- The VM builds a tag, not `main`: a change here deploys once a new `provisioning-v*` tag
+  is cut and `provisioning_repo_ref` in `azure/autobutler/headscale.tf` moves to it. The
+  tag has to exist before that pin change is applied.
 
 ## Dependency updates
 
