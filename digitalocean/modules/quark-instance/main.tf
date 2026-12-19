@@ -21,8 +21,10 @@ locals {
   data_mount_path   = "/mnt/quark-data"
   env_file_path     = "${local.data_mount_path}/config/quark.env"
 
+  # DigitalOcean Managed PostgreSQL defaults synchronous_commit = off on single-node
+  # clusters, which Quark's startup durability check refuses.
   database_url = var.database_backend == "postgres" ? format(
-    "postgres://%s:%s@%s:%d/%s?sslmode=require",
+    "postgres://%s:%s@%s:%d/%s?sslmode=require&options=-c%%20synchronous_commit%%3Don",
     digitalocean_database_cluster.quark[0].user,
     urlencode(digitalocean_database_cluster.quark[0].password),
     digitalocean_database_cluster.quark[0].private_host,
