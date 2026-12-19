@@ -23,58 +23,8 @@ output "quark_release_base_url" {
   value       = module.quark.release_base_url
 }
 
-output "quark_headscale_public_ip" {
-  description = "Static public IP of the quark headscale VM."
-  value       = module.quark_headscale.public_ip_address
-}
-
-output "quark_headscale_public_ip_fqdn" {
-  description = "Azure-assigned FQDN for the quark headscale public IP, usable as a CNAME target."
-  value       = module.quark_headscale.public_ip_fqdn
-}
-
-output "quark_headscale_dns_record_required" {
-  description = "DNS record an operator must create before certbot can issue a certificate for the quark headscale host."
-  value       = module.quark_headscale.dns_record_required
-}
-
-output "tailnet_dns_zone_nameservers" {
-  description = "NS records to create for the delegated label at Porkbun. Until these exist the zone answers for nobody, and certbot cannot issue a certificate for anything inside it. One-time step; records inside the zone are managed by terraform from then on."
-  value       = azurerm_dns_zone.tailnet.name_servers
-}
-
-output "tailnet_dns_zone_name" {
-  description = "The delegated public DNS zone. Its parent stays at Porkbun."
-  value       = azurerm_dns_zone.tailnet.name
-}
-
-output "quark_instance_url" {
-  description = "Public HTTPS URL of the quark container instance."
-  value       = module.quark_instance.url
-}
-
-output "quark_instance_data_share" {
-  description = "Storage account and Azure Files share holding the quark instance's /var/lib/quark."
-  value       = "${module.quark_instance.storage_account_name}/${module.quark_instance.data_share_name}"
-}
-
-output "quark_instance_key_vault_name" {
-  description = "Key Vault holding the quark instance's PostgreSQL URL, in the secret quark_instance_database_url_secret_name."
-  value       = module.quark_instance.key_vault_name
-}
-
-output "quark_instance_database_url_secret_name" {
-  description = "Secret in quark_instance_key_vault_name holding the instance's whole PostgreSQL URL, password included."
-  value       = module.quark_instance.database_url_secret_name
-}
-
-output "quark_instance_postgres_fqdn" {
-  description = "Hostname of the quark instance's PostgreSQL flexible server."
-  value       = module.quark_instance.postgres_fqdn
-}
-
 output "cloud_dns_zone_nameservers" {
-  description = "NS records to create for the cloud label at Porkbun. One-time step; until they exist nothing under the zone resolves and the quark instance cannot get a certificate."
+  description = "NS records to create for the cloud label at Porkbun. One-time step; until they exist nothing under the zone resolves."
   value       = azurerm_dns_zone.cloud.name_servers
 }
 
