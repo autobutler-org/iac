@@ -41,7 +41,7 @@ resource "helm_release" "factory_external_secrets" {
   name             = "external-secrets"
   repository       = "https://charts.external-secrets.io"
   chart            = "external-secrets"
-  version          = "2.15.0"
+  version          = "3.0.0"
   namespace        = "external-secrets"
   create_namespace = true
 
