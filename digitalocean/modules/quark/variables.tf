@@ -17,13 +17,13 @@ variable "cdn_ttl" {
 }
 
 variable "dns_zone_name" {
-  description = "DigitalOcean DNS domain hosting the optional custom CDN CNAME record."
+  description = "DigitalOcean DNS domain used to form the optional custom CDN hostname."
   type        = string
   default     = null
 }
 
 variable "dns_record_name" {
-  description = "Zone-relative hostname of the optional custom CDN CNAME record (for example: quark.releases)."
+  description = "Zone-relative hostname used to form the optional custom CDN hostname (for example: quark.releases)."
   type        = string
   default     = null
 

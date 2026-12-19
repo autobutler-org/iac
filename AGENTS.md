@@ -76,7 +76,8 @@ make generate-resources-from-imports   # plan -generate-config-out=generated.tf
 make import-resource RESOURCE_PATH=... RESOURCE_ID=...
 make bootstrap/whatif                  # preview the state backend deployment
 make bootstrap                         # create the state backend (once, before anything)
-make do/init                           # init DigitalOcean root module (stautobutlertfstate)
+make bootstrap/do                      # create private DigitalOcean Spaces state backend
+make do/init                           # init DigitalOcean root module (autobutler-tfstate)
 make do/plan                           # plan DigitalOcean changes (writes planfile.tfplan)
 make do/lock                           # regenerate four-platform DigitalOcean lock file
 ```
@@ -146,8 +147,8 @@ never from a `TF_VAR`. A secret Azure needs at create time, like a PostgreSQL ad
 password, is an `ephemeral` resource passed only to write-only (`*_wo`) arguments, so it
 reaches neither the planfile nor state (see `modules/factory/postgresql.tf`). The DigitalOcean
 jobs in `plan.yml` and `apply.yml` read `DIGITALOCEAN_TOKEN`, `SPACES_ACCESS_KEY_ID`, and
-`SPACES_SECRET_ACCESS_KEY` from the `production` environment because DigitalOcean does not
-offer native GitHub Actions OIDC federation.
+`SPACES_SECRET_ACCESS_KEY` from the `production` environment — with no Azure login — because
+DigitalOcean does not offer native GitHub Actions OIDC federation.
 
 `concurrency` differs between the two on purpose: a superseded plan is cancelled, an apply
 never is. A half-applied change is worse than a queued one.
@@ -304,6 +305,15 @@ drive the key lookup. Locking is a native blob lease; there is no lock table.
 make bootstrap/whatif
 make bootstrap
 ./bootstrap/github-oidc.bash create   # the CI identity; needs the account to exist first
+```
+
+`digitalocean/autobutler/` keeps its state separately in the private, versioned
+`autobutler-tfstate` DigitalOcean Space (`backend "s3"` with `use_lockfile = true`), so
+DigitalOcean commands and CI jobs require no Azure login. Bootstrap it with:
+
+```bash
+make bootstrap/do                             # or ./bootstrap/digitalocean-state.bash create
+./bootstrap/digitalocean-state.bash migrate   # one-time copy from stautobutlertfstate
 ```
 
 See `bootstrap/README.md` for what these create and how to recover a clobbered state file.

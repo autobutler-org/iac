@@ -68,23 +68,16 @@ jobs:
           make apply-from-planfile
 
   # Runs in parallel with apply (no `needs:`) so an Azure failure does not block
-  # DigitalOcean applies. Remote state stays in stautobutlertfstate via Azure OIDC.
+  # DigitalOcean applies. Remote state lives in the private autobutler-tfstate Space,
+  # so this job has no Azure login or credentials.
   apply-digitalocean:
     runs-on: ubuntu-latest
     environment: production
     permissions:
-      id-token: write
       contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-
-      - name: Login to Azure
-        uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4

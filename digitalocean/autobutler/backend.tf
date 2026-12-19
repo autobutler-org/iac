@@ -2,18 +2,24 @@ terraform {
   # Pinned to the minor to stay aligned with azure/autobutler/backend.tf and CI.
   required_version = "~> 1.16"
 
-  # State stays in Azure's existing stautobutlertfstate storage account while Azure still
-  # hosts quarkrelease. That avoids creating a separate Spaces state bucket or managing
-  # Spaces keys just to deploy quark-instance and quark-headscale on DigitalOcean.
-  # Migrating this state file to DigitalOcean Spaces later is a one-command
-  # `terraform init -migrate-state`.
-  backend "azurerm" {
-    storage_account_name = "stautobutlertfstate"
-    container_name       = "tfstate"
-    key                  = "digitalocean/autobutler.tfstate"
-    use_azuread_auth     = true
-    subscription_id      = "8add0a4f-6638-4cf3-95bd-cd46ab3ca970"
-    tenant_id            = "76a63a4b-ede4-4cbd-bcda-285b1a0dc847"
+  # State lives in a private, versioned DigitalOcean Space (`autobutler-tfstate`) so the
+  # DigitalOcean root module and CI workflows have zero Azure dependencies.
+  # Bootstrap and migrate via `./bootstrap/digitalocean-state.bash`.
+  backend "s3" {
+    endpoints = {
+      s3 = "https://nyc3.digitaloceanspaces.com"
+    }
+    bucket = "autobutler-tfstate"
+    key    = "digitalocean/autobutler.tfstate"
+    region = "us-east-1"
+
+    skip_credentials_validation = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_s3_checksum            = true
+
+    use_lockfile = true
   }
 
   required_providers {
