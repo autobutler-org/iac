@@ -2,7 +2,10 @@
 
 This repository is the Azure infrastructure for autobutler-org: Terraform against the
 `azurerm` provider, plus a Bicep template in `bootstrap/` that creates the storage account
-Terraform keeps its state in. There is no application code here.
+Terraform keeps its state in. There is one piece of application code, `provisioning/`:
+the headscale VM builds that service from this repository's source (see
+`modules/headscale/README.md`), so it lives next to the module that deploys it. Nothing
+else here is application code.
 
 ## General guidance
 
@@ -26,6 +29,7 @@ Terraform.
 azure/<subscription>/     one Azure subscription, one root module, one state file
 modules/<name>/           shared modules, referenced with a relative source
 bootstrap/                Bicep for the terraform state backend
+provisioning/             the provisioning service, a standalone Go module the headscale VM builds
 ```
 
 **Every directory under `azure/` is an Azure subscription.** That rule is load-bearing: the
@@ -62,7 +66,8 @@ make init                              # terraform init -reconfigure
 make plan                              # writes planfile.tfplan
 make validate                          # needs `make init` first
 make check/validate                    # init -backend=false + validate; no credentials
-make check                             # format + lint + bicep + validate
+make check                             # format + lint + markdown + bicep + validate + go
+make check/go                          # gofmt, vet, build and test provisioning/
 make plan/show                         # print the planfile in readable form
 make lock                              # regenerate the four-platform provider lock
 make generate-resources-from-imports   # plan -generate-config-out=generated.tf
@@ -101,7 +106,7 @@ Five workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `check.yml` | PR to `main`, push to `main`, manual | `make check/format`, `check/lint`, `check/markdown`, `check/bicep`, `check/validate` |
+| `check.yml` | PR to `main`, push to `main`, manual | `make check/format`, `check/lint`, `check/markdown`, `check/bicep`, `check/validate`, `check/go` |
 | `plan.yml` | PR to `main` | `make init` + `make plan`; posts the plan to the job summary and a sticky PR comment |
 | `apply.yml` | push to `main`, manual | `make init` + `make plan` + `make apply-from-planfile`, in one job |
 | `codeql.yml` | PR to `main`, push to `main`, weekly, manual | CodeQL on the `actions` language — the workflows themselves, nothing else |
@@ -146,6 +151,22 @@ where it catches expression injection into `run:` blocks and over-broad job perm
 not add languages to that matrix to make the security tab look fuller — an analysis of
 nothing reads exactly like an analysis that found nothing. What lints the Terraform is
 `tflint` with the `azurerm` ruleset, in `check.yml`.
+
+## The provisioning service
+
+`provisioning/` is the HTTP service on the headscale VM that mints pre-auth keys for
+Quarks. It moved here from quark's `cmd/provisioning/` (autobutler-org/quark#4610) because
+it imports nothing from quark and only this repo deploys it. Its doc comments cite issues
+as bare `#N`; those are quark issues, written before the move.
+
+- It is its own module with no dependencies outside the standard library. Keep it that
+  way unless a dependency earns its place: the VM compiles it in 1 GiB of memory.
+- The `go` directive in `provisioning/go.mod` stays at or below `go_version` in
+  `modules/headscale/variables.tf`, the toolchain the VM builds with. CI tests with the
+  directive's version.
+- `make check/go` runs gofmt, `go vet`, `go build` and `go test`. CI runs the same target.
+- Until the headscale module's `provisioning_repo_url` points at this repo, the VM still
+  builds quark's copy at the `provisioning_repo_ref` tag, so a change here deploys nothing.
 
 ## Dependency updates
 

@@ -1,8 +1,8 @@
-# Formatting, linting, Markdown and validation. Deliberately needs NO Azure credentials: every step
-# here reads files and provider schemas and nothing else. `make check/validate` inits with
-# -backend=false, so it contacts no storage account and assumes no identity -- which means
-# this workflow still gives a real signal on a fork PR, or before `make bootstrap` has ever
-# been run.
+# Formatting, linting, Markdown and validation, plus the provisioning service's Go checks.
+# Deliberately needs NO Azure credentials: every step here reads files and provider schemas
+# and nothing else. `make check/validate` inits with -backend=false, so it contacts no
+# storage account and assumes no identity -- which means this workflow still gives a real
+# signal on a fork PR, or before `make bootstrap` has ever been run.
 #
 # Anything that needs to reach Azure lives in plan.yml.
 name: Check
@@ -84,6 +84,25 @@ jobs:
       - name: Lint Markdown
         run: |
           make check/markdown
+
+  check-go:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # provisioning/go.mod's go directive is the toolchain CI tests with. Keep it at or
+      # below the headscale module's go_version, the toolchain the VM builds with.
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: provisioning/go.mod
+          # Standard library only: there is no go.sum and nothing to cache.
+          cache: false
+
+      - name: Format, vet, build and test the provisioning service
+        run: |
+          make check/go
 
   check-bicep:
     runs-on: ubuntu-latest
