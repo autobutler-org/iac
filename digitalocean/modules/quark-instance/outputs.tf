@@ -40,7 +40,7 @@ output "postgres_database" {
 
 output "postgres_user" {
   description = "Name of the Quark PostgreSQL user, or null when disabled."
-  value       = var.postgres_enabled ? local.postgres_user : null
+  value       = var.postgres_enabled ? digitalocean_database_cluster.quark[0].user : null
 }
 
 output "project_resource_urns" {

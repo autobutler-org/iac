@@ -18,9 +18,17 @@ terraform {
 locals {
   hostname          = "${var.dns_record_name}.${var.dns_zone_name}"
   postgres_database = "quark"
-  postgres_user     = "quark"
   data_mount_path   = "/mnt/quark-data"
   env_file_path     = "${local.data_mount_path}/config/quark.env"
+
+  database_url = var.database_backend == "postgres" ? format(
+    "postgres://%s:%s@%s:%d/%s?sslmode=require",
+    digitalocean_database_cluster.quark[0].user,
+    urlencode(digitalocean_database_cluster.quark[0].password),
+    digitalocean_database_cluster.quark[0].private_host,
+    digitalocean_database_cluster.quark[0].port,
+    digitalocean_database_db.quark[0].name,
+  ) : ""
 
   setup_script = templatefile("${path.module}/templates/setup-quark.bash.tftpl", {
     hostname         = local.hostname
@@ -30,5 +38,6 @@ locals {
     env_file_path    = local.env_file_path
     quark_version    = var.quark_version
     database_backend = var.database_backend
+    database_url     = local.database_url
   })
 }

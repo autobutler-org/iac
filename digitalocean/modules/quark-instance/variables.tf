@@ -61,7 +61,7 @@ variable "dns_record_name" {
 }
 
 variable "postgres_enabled" {
-  description = "Create the Managed PostgreSQL 17 cluster, database, user, and firewall."
+  description = "Create the Managed PostgreSQL 17 cluster, database, and firewall."
   type        = bool
   default     = true
 }

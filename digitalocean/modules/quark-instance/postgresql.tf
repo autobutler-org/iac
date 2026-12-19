@@ -4,9 +4,11 @@
 # 17 allows CREATE EXTENSION pg_trgm and CREATE EXTENSION unaccent without a separate
 # server-parameter allow-list resource.
 #
-# Connection credentials are NOT placed in Droplet user_data or root outputs. Operators
-# read the generated password for local.postgres_user from the DigitalOcean API or
-# control panel and write QUARK_DATABASE_URL into /mnt/quark-data/config/quark.env.
+# Quark connects as the cluster's doadmin user (digitalocean_database_cluster.quark[0].user),
+# which owns the quark database and can run PostgreSQL 17 schema migrations (CREATE TABLE,
+# CREATE EXTENSION) without manual GRANTs. Cloud-init writes /mnt/quark-data/config/quark.env
+# automatically on boot; interpolating the sensitive cluster password marks
+# digitalocean_droplet.this.user_data sensitive so Terraform masks it in plan output.
 resource "digitalocean_database_cluster" "quark" {
   count = var.postgres_enabled ? 1 : 0
 
@@ -38,13 +40,6 @@ resource "digitalocean_database_db" "quark" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-resource "digitalocean_database_user" "quark" {
-  count = var.postgres_enabled ? 1 : 0
-
-  cluster_id = digitalocean_database_cluster.quark[0].id
-  name       = local.postgres_user
 }
 
 # Only this Droplet (plus any temporary operator IPs) may reach the database cluster.

@@ -89,35 +89,24 @@ records at Porkbun (so GitHub Pages, `demo.autobutler.org`, and mail forwarding 
 Skipping that copy generates a fresh tailnet database and household key, which forces every enrolled Quark to
 re-enroll.
 
-## Post-apply seeding for `quark-instance`
+## Automatic `quark.env` configuration for `quark-instance`
 
-No database password passes through Terraform or Droplet `user_data`. After the first apply:
+Cloud-init writes `/mnt/quark-data/config/quark.env` (`0600 root:root`) automatically on boot using the Managed
+PostgreSQL cluster's `doadmin` credentials over the private VPC endpoint, so no manual SSH seeding is required.
+Interpolating the sensitive cluster password into `templatefile()` marks `digitalocean_droplet.this.user_data` as
+`(sensitive value)` in Terraform plan output.
 
-1. Read the generated password for user `quark` on cluster `psql-autobutler-quark` from the DigitalOcean control panel
-   or API.
-2. SSH into the `quark-instance` Droplet (`quark@<quark_instance_public_ip>`) and write
-   `/mnt/quark-data/config/quark.env` (`0600 root:root`):
-
-   ```bash
-   QUARK_DATABASE_URL=postgres://quark:<password>@<quark_instance_postgres_private_host>:<port>/quark?sslmode=require
-   ```
-
-3. Start the service:
-
-   ```bash
-   sudo systemctl start quark.service
-   ```
-
-The file lives on the `prevent_destroy` Block Storage volume, so subsequent `quark_instance_version` bumps replace the
-Droplet without losing `quark.env`, `/var/lib/quark`, or Caddy's ACME certificates.
+Because `quark.env` lives on the `prevent_destroy` Block Storage volume, subsequent `quark_instance_version` bumps
+replace the Droplet and rewrite `quark.env` from Terraform without losing `/var/lib/quark` or Caddy's ACME
+certificates.
 
 ## Differences from Azure
 
 - **x86_64 only**: DigitalOcean does not offer ARM64 Droplets, so both hosts run `ubuntu-24-04-x64` (`amd64`).
 - **Block Storage for durable state**: Both `quark-instance` and `headscale` store durable state on `prevent_destroy`
   Block Storage volumes and bind static `prevent_destroy` Reserved IPs, so Droplet replacements preserve state and IPs.
-- **No native Key Vault**: Secrets are seeded directly onto the persistent Block Storage volume (`quark.env`) or
-  generated on the host (`provisioning-household.key`).
+- **No native Key Vault**: `quark.env` is written by cloud-init onto the persistent Block Storage volume (`user_data` is
+  marked sensitive in Terraform plans), while `provisioning-household.key` is generated on the host.
 - **PostgreSQL extensions**: DigitalOcean Managed PostgreSQL 17 supports `CREATE EXTENSION pg_trgm` and
   `CREATE EXTENSION unaccent` without an allow-list configuration resource.
 - **Dual-publish release bucket**: `autobutler-quark-releases` mirrors `quarkrelease` with anonymous S3/Spaces read and
