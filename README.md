@@ -9,7 +9,9 @@ the source of the one service that infrastructure builds itself: `provisioning/`
 
 ```text
 azure/<subscription>/     one Azure subscription, one root module, one state file
-modules/<name>/           shared modules, referenced with a relative source
+digitalocean/autobutler/  parallel DigitalOcean root module (Quark resources only)
+digitalocean/modules/     shared DigitalOcean modules, referenced with a relative source
+modules/<name>/           shared Azure modules, referenced with a relative source
 bootstrap/                Bicep for the terraform state backend, and the CI identity script
 provisioning/             the headscale VM's provisioning service, a standalone Go module
 .github/workflows/        check on PRs, plan on PRs, apply on push to main
@@ -204,6 +206,15 @@ Argo CD lives in the next layer, `azure/autobutler/ci-gitops.tf`, not in the clu
 module. Terraform installs Argo CD and External Secrets once. Argo applies what is under
 `gitops/autobutler/apps`. The runner chart is still not in this repo. Argo's server attaches the public IP
 reserved with the cluster, which `argo.errand.cloud.autobutler.org` already names.
+
+### DigitalOcean (parallel Quark stack)
+
+`digitalocean/autobutler/` is a parallel root module that deploys `quark-instance`, `quark-headscale`, and the
+`autobutler.org` DigitalOcean DNS domain while leaving `azure/autobutler/` untouched. State stays in
+`stautobutlertfstate` (`key = "digitalocean/autobutler.tfstate"`) and `quarkrelease` stays on Azure for now, so only
+`DIGITALOCEAN_TOKEN` plus the existing Azure login/OIDC are required. `factory`, `schmeide`, `ci-cluster` (Errand),
+and `goatcounter` are omitted there for now. See `digitalocean/autobutler/README.md` for auth, GitHub Actions token
+vs. OAuth guidance, and the Headscale state-copy steps required before DNS cutover.
 
 ### Factory
 

@@ -6,7 +6,10 @@
     {
       "customType": "regex",
       "description": "Image tags held in Terraform variables: the quark instance.",
-      "managerFilePatterns": ["/^azure/autobutler/variables\\.tf$/"],
+      "managerFilePatterns": [
+        "/^azure/autobutler/variables\\.tf$/",
+        "/^digitalocean/autobutler/variables\\.tf$/"
+      ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+default\\s*=\\s*\"(?<currentValue>[^\"]+)\""
       ]

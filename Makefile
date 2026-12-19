@@ -20,6 +20,7 @@ endif
 # There is one subscription today, so it is also the default and `make plan` just works.
 SUBSCRIPTION ?= autobutler
 TF_DIR := azure/$(SUBSCRIPTION)
+DO_DIR := digitalocean/autobutler
 PLANFILE := planfile.tfplan
 
 # The bootstrap deployment is subscription-scoped, so it needs a location for the
@@ -34,9 +35,10 @@ EXTRA_TFLINT_ARGS ?=
 EXTRA_MARKDOWNLINT_ARGS ?=
 
 # Every committed Markdown file. node_modules is excluded because the linter would
-# otherwise lint the dependencies it was installed from, and .claude because agent
-# worktrees are separate checkouts that happen to sit inside this one.
-MARKDOWN_GLOBS := "**/*.md" "!node_modules" "!.claude"
+# otherwise lint the dependencies it was installed from, .terraform because providers
+# ship their own CHANGELOG/README files inside it, and .claude because agent worktrees
+# are separate checkouts that happen to sit inside this one.
+MARKDOWN_GLOBS := "**/*.md" "!node_modules" "!.claude" "!**/.terraform"
 
 # The azurerm provider reads ARM_SUBSCRIPTION_ID natively, so pointing terraform at the
 # right subscription needs no terraform variable and no GUID committed to the repo: the
@@ -149,6 +151,82 @@ import-resource: subscription-required want-terraform want-az az-login env-RESOU
 generate-resources-from-imports: ## Draft resource blocks for the import blocks in imports.tf
 	$(MAKE) plan EXTRA_TF_ARGS="-generate-config-out=generated.tf $(EXTRA_TF_ARGS)"
 
+##@ DigitalOcean
+
+do/init: want-terraform want-az az-login do-auth ## Init DigitalOcean terraform
+	echo "[$@] $(DO_DIR)"
+	set +e
+	terraform -chdir=$(DO_DIR) init -reconfigure $(EXTRA_TF_ARGS)
+	exit_code=$$?
+	set -e
+	if ((exit_code != 0)); then
+		echo "[$@] $(DO_DIR) init failed, deleting .terraform directory"
+		find $(DO_DIR)/.terraform -ls -delete
+		exit $$exit_code
+	fi
+
+do/plan: want-terraform want-az az-login do-auth ## Plan DigitalOcean changes, writing planfile.tfplan
+	echo "[$@] $(DO_DIR)"
+	set +e
+	terraform -chdir=$(DO_DIR) plan -lock=false -out=$(PLANFILE) $(EXTRA_TF_ARGS)
+	exit_code=$$?
+	set -e
+	if ((exit_code == 1)); then
+		echo "[$@] $(DO_DIR) plan failed (exit code: $$exit_code)"
+		rm -fv $(DO_DIR)/$(PLANFILE)
+		exit $$exit_code
+	elif ((exit_code == 2)); then
+		echo "[$@] $(DO_DIR) plan detected changes (exit code: $$exit_code)"
+		exit $$exit_code
+	fi
+
+do/apply-from-source: want-terraform want-az az-login do-auth ## Apply DigitalOcean changes from source
+	echo "[$@] $(DO_DIR)"
+	terraform -chdir=$(DO_DIR) apply $(EXTRA_TF_ARGS)
+
+do/apply-from-planfile: want-terraform want-az az-login do-auth ## Apply DigitalOcean changes from planfile
+	echo "[$@] $(DO_DIR)"
+	if [[ ! -f "$(DO_DIR)/$(PLANFILE)" ]]; then
+		echo "[$@] $(DO_DIR) has no planfile, run 'make do/plan' first"
+		exit 1
+	fi
+	terraform -chdir=$(DO_DIR) apply $(EXTRA_TF_ARGS) $(PLANFILE)
+
+do/plan/show: want-terraform ## Print the DigitalOcean planfile in human-readable form
+	if [[ ! -f "$(DO_DIR)/$(PLANFILE)" ]]; then
+		echo "[$@] $(DO_DIR) has no planfile, run 'make do/plan' first"
+		exit 1
+	fi
+	terraform -chdir=$(DO_DIR) show -no-color $(PLANFILE)
+
+do/refresh: ## Reconcile DigitalOcean state with reality, changing nothing else
+	$(MAKE) do/apply-from-source EXTRA_TF_ARGS="-refresh-only $(EXTRA_TF_ARGS)"
+
+do/destroy: want-terraform want-az az-login do-auth ## Destroy everything in the DigitalOcean state
+	echo "[$@] $(DO_DIR)"
+	terraform -chdir=$(DO_DIR) destroy $(EXTRA_TF_ARGS)
+
+do/validate: want-terraform ## Validate DigitalOcean configuration (needs `make do/init` first)
+	echo "[$@] $(DO_DIR)"
+	terraform -chdir=$(DO_DIR) validate $(EXTRA_TF_ARGS)
+
+do/output: want-terraform want-az az-login do-auth ## Show DigitalOcean terraform outputs
+	echo "[$@] $(DO_DIR)"
+	terraform -chdir=$(DO_DIR) output $(EXTRA_TF_ARGS)
+
+do/lock: want-terraform ## Regenerate the DigitalOcean provider lock for all four supported platforms
+	terraform -chdir=$(DO_DIR) init -backend=false -input=false >/dev/null
+	terraform -chdir=$(DO_DIR) providers lock \
+		-platform=linux_amd64 \
+		-platform=linux_arm64 \
+		-platform=darwin_amd64 \
+		-platform=darwin_arm64
+
+do/clean: ## Remove DigitalOcean's terraform working directory and planfile
+	echo "[$@] $(DO_DIR)"
+	rm -rf $(DO_DIR)/.terraform
+	rm -f $(DO_DIR)/$(PLANFILE)
+
 ##@ Bootstrap
 
 bootstrap/whatif: want-az az-login ## Preview the terraform state backend deployment
@@ -178,13 +256,13 @@ bootstrap: want-az az-login ## Deploy the terraform state backend (run once, bef
 check: check/format check/lint check/markdown check/bicep check/validate check/go ## Everything CI checks, in one target
 
 check/format: want-terraform ## Fail if any HCL is unformatted
-	echo "[$@] azure/ modules/"
-	terraform fmt -recursive -check -diff azure/ modules/
+	echo "[$@] azure/ digitalocean/ modules/"
+	terraform fmt -recursive -check -diff azure/ digitalocean/ modules/
 
 check/lint: want-tflint ## Run tflint over every root module and shared module
-	echo "[$@] azure/ modules/"
-	# --recursive from the repo root so both azure/ and modules/ are covered. --config has
-	# to be absolute: with --recursive tflint resolves it per directory.
+	echo "[$@] azure/ digitalocean/ modules/"
+	# --recursive from the repo root so azure/, digitalocean/ and modules/ are covered.
+	# --config has to be absolute: with --recursive tflint resolves it per directory.
 	tflint --config=$(PWD)/.tflint.hcl --init
 	tflint --config=$(PWD)/.tflint.hcl --recursive $(EXTRA_TFLINT_ARGS)
 
@@ -198,14 +276,17 @@ check/bicep: want-az ## Fail if the bootstrap template does not compile
 	echo "[$@] $(BOOTSTRAP_TEMPLATE)"
 	az bicep build --file $(BOOTSTRAP_TEMPLATE) --stdout >/dev/null
 
-check/validate: subscription-required want-terraform ## Validate with no Azure credentials (what CI runs)
+check/validate: subscription-required want-terraform ## Validate with no cloud credentials (what CI runs)
 	echo "[$@] $(TF_DIR)"
 	# validate needs provider schemas, so it needs an init -- but -backend=false means that
 	# init reads no state, contacts no storage account and needs no credentials at all. That
 	# is the property .github/workflows/check.yml is built on: a PR from a fork, or any run
-	# with no Azure identity, still gets format, lint and validate.
+	# with no cloud identity, still gets format, lint and validate.
 	terraform -chdir=$(TF_DIR) init -backend=false -input=false >/dev/null
 	terraform -chdir=$(TF_DIR) validate $(EXTRA_TF_ARGS)
+	echo "[$@] $(DO_DIR)"
+	terraform -chdir=$(DO_DIR) init -backend=false -input=false >/dev/null
+	terraform -chdir=$(DO_DIR) validate $(EXTRA_TF_ARGS)
 
 check/go: want-go want-gofmt ## Format-check, vet, build and test the provisioning service
 	echo "[$@] provisioning/"
@@ -233,8 +314,8 @@ fix/markdown: ## Apply markdownlint's automatic fixes
 	$(MAKE) check/markdown EXTRA_MARKDOWNLINT_ARGS="--fix $(EXTRA_MARKDOWNLINT_ARGS)"
 
 format: want-terraform ## Rewrite all HCL in canonical format
-	echo "[$@] azure/ modules/"
-	terraform fmt -recursive azure/ modules/
+	echo "[$@] azure/ digitalocean/ modules/"
+	terraform fmt -recursive azure/ digitalocean/ modules/
 
 ##@ Helpers
 
@@ -280,6 +361,13 @@ az-login: want-az
 	if ! az account show &>/dev/null; then
 		echo "Error: not logged in to Azure" >&2
 		echo "  Run: az login" >&2
+		exit 1
+	fi
+
+do-auth:
+	if [[ -z "$${DIGITALOCEAN_TOKEN:-}" ]]; then
+		echo "Error: missing DigitalOcean environment variable: DIGITALOCEAN_TOKEN" >&2
+		echo "  See digitalocean/autobutler/README.md for setup." >&2
 		exit 1
 	fi
 
