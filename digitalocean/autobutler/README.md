@@ -8,8 +8,9 @@ DigitalOcean DNS onto DigitalOcean while leaving `azure/autobutler/` untouched.
 This stack manages:
 
 - DigitalOcean DNS apex domain `autobutler.org` (`digitalocean_domain.autobutler`) serving records for the delegated
-  `ts` and `cloud` labels.
-- `digitalocean/modules/quark/`: public-read + listable Spaces bucket (`autobutler-quark-releases`) for GoReleaser and
+  `ts`, `cloud`, and `releases` labels.
+- `digitalocean/modules/quark/`: public-read + listable Spaces bucket (`autobutler-quark-releases`) fronted by a Spaces
+  CDN (`60s` TTL) with a Let's Encrypt certificate and CNAME at `quark.releases.autobutler.org` for GoReleaser and
   NixOS OTA dual-publish alongside Azure's `quarkrelease` account (no Spaces keys stored in Terraform state).
 - `digitalocean/modules/quark-instance/`: x86_64 Droplet running Quark + Caddy behind a Reserved IP, persistent Block
   Storage volume mounted at `/mnt/quark-data`, and a Managed PostgreSQL 17 cluster in the same VPC.
@@ -45,8 +46,8 @@ Use a **custom-scoped API token** and **Spaces access keys** — not OAuth — f
 - DigitalOcean does not offer native GitHub Actions OIDC federation like Azure Entra ID.
 - DigitalOcean OAuth apps are interactive 3-legged browser consent flows for user-facing apps, not headless CI runners.
 - Scope `DIGITALOCEAN_TOKEN` strictly to what this stack manages (Droplets, Volumes, Reserved IPs, VPCs, Firewalls, SSH
-  Keys, Databases, Domains, and Projects) and store it along with the Full Access `SPACES_ACCESS_KEY_ID` and
-  `SPACES_SECRET_ACCESS_KEY` on the GitHub `production` environment.
+  Keys, Databases, Domains, CDNs, Certificates, and Projects) and store it along with the Full Access
+  `SPACES_ACCESS_KEY_ID` and `SPACES_SECRET_ACCESS_KEY` on the GitHub `production` environment.
 - `plan.yml` and `apply.yml` each run parallel Azure and DigitalOcean jobs (`plan-digitalocean` and
   `apply-digitalocean`). The DigitalOcean jobs log in to Azure via OIDC (`vars.AZURE_*`) only to read/write state in
   `stautobutlertfstate`.
@@ -71,7 +72,7 @@ make check         # format + lint + markdown + bicep + validate (both stacks) +
 
 DigitalOcean's `/v2/domains` API only accepts apex domains, so this stack registers `autobutler.org`. Keep the apex NS
 records at Porkbun (so GitHub Pages, `demo.autobutler.org`, and mail forwarding stay untouched), and delegate only the
-`ts` and `cloud` labels via NS records at Porkbun to:
+`ts`, `cloud`, and `releases` labels via NS records at Porkbun to:
 
 - `ns1.digitalocean.com`
 - `ns2.digitalocean.com`

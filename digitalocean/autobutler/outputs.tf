@@ -13,9 +13,24 @@ output "quark_spaces_endpoint" {
   value       = module.quark.endpoint
 }
 
+output "quark_cdn_endpoint" {
+  description = "Default DigitalOcean CDN endpoint hostname for the Quark release bucket."
+  value       = module.quark.cdn_endpoint
+}
+
+output "quark_cdn_custom_domain" {
+  description = "Custom HTTPS hostname attached to the Quark release Spaces CDN."
+  value       = module.quark.cdn_custom_domain
+}
+
 output "quark_release_base_url" {
   description = "Base HTTPS URL that Quark release artifacts are published under."
   value       = module.quark.release_base_url
+}
+
+output "quark_ota_channel_base_url" {
+  description = "Base HTTPS URL for the signed NixOS OTA binary cache and board manifests."
+  value       = module.quark.ota_channel_base_url
 }
 
 output "quark_instance_url" {
@@ -89,7 +104,7 @@ output "quark_headscale_dns_record_required" {
 }
 
 output "dns_zone_name" {
-  description = "Apex domain registered in DigitalOcean DNS for delegated ts and cloud records."
+  description = "Apex domain registered in DigitalOcean DNS for delegated ts, cloud, and releases records."
   value       = digitalocean_domain.autobutler.name
 }
 

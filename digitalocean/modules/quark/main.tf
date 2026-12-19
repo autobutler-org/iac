@@ -14,3 +14,9 @@ terraform {
     }
   }
 }
+
+locals {
+  custom_domain_enabled = var.dns_zone_name != null && var.dns_record_name != null
+  custom_domain         = local.custom_domain_enabled ? "${var.dns_record_name}.${var.dns_zone_name}" : null
+  public_host           = local.custom_domain_enabled ? local.custom_domain : digitalocean_cdn.releases.endpoint
+}
