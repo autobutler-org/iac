@@ -107,15 +107,13 @@ must lock.
 
 ## CI
 
-Seven workflows in `.github/workflows/`:
+Five workflows in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `check.yml` | PR to `main`, push to `main`, manual | `make check/format`, `check/lint`, `check/markdown`, `check/bicep`, `check/validate`, `check/go` |
-| `plan.yml` | PR to `main` | `make init` + `make plan`; posts the plan to the job summary and a sticky PR comment |
-| `apply.yml` | push to `main`, manual | `make init` + `make plan` + `make apply-from-planfile`, in one job |
-| `plan-digitalocean.yml` | PR to `main` | `make do/init` + `make do/plan`; posts the DigitalOcean plan to the job summary and sticky PR comment |
-| `apply-digitalocean.yml` | push to `main`, manual | `make do/init` + `make do/plan` + `make do/apply-from-planfile`, in one job |
+| `plan.yml` | PR to `main` | Parallel `plan` (Azure) and `plan-digitalocean` jobs; posts each plan to the job summary and a sticky PR comment |
+| `apply.yml` | push to `main`, manual | Parallel `apply` (Azure) and `apply-digitalocean` jobs; each plans and applies in one job |
 | `codeql.yml` | PR to `main`, push to `main`, weekly, manual | CodeQL on the `actions` language — the workflows themselves, nothing else |
 | `mirror-caddy.yml` | push to `main` changing it, weekly, manual | Copies `docker.io/library/caddy:2` to `ghcr.io/autobutler-org/caddy:2`, which ACI pulls; the package must be public |
 
@@ -147,8 +145,9 @@ generated where it is used (the headscale household key, see `modules/headscale/
 never from a `TF_VAR`. A secret Azure needs at create time, like a PostgreSQL admin
 password, is an `ephemeral` resource passed only to write-only (`*_wo`) arguments, so it
 reaches neither the planfile nor state (see `modules/factory/postgresql.tf`). The DigitalOcean
-workflows read `secrets.DIGITALOCEAN_TOKEN` from the `production` environment because
-DigitalOcean does not offer native GitHub Actions OIDC federation.
+jobs in `plan.yml` and `apply.yml` read `DIGITALOCEAN_TOKEN`, `SPACES_ACCESS_KEY_ID`, and
+`SPACES_SECRET_ACCESS_KEY` from the `production` environment because DigitalOcean does not
+offer native GitHub Actions OIDC federation.
 
 `concurrency` differs between the two on purpose: a superseded plan is cancelled, an apply
 never is. A half-applied change is worse than a queued one.

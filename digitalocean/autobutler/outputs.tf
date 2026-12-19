@@ -1,3 +1,23 @@
+output "quark_bucket_name" {
+  description = "Name of the Spaces bucket serving Quark release artifacts."
+  value       = module.quark.bucket_name
+}
+
+output "quark_bucket_domain_name" {
+  description = "Virtual-hosted domain name of the Quark release Spaces bucket."
+  value       = module.quark.bucket_domain_name
+}
+
+output "quark_spaces_endpoint" {
+  description = "Regional S3 endpoint URL for the Quark release Spaces bucket."
+  value       = module.quark.endpoint
+}
+
+output "quark_release_base_url" {
+  description = "Base HTTPS URL that Quark release artifacts are published under."
+  value       = module.quark.release_base_url
+}
+
 output "quark_instance_url" {
   description = "Public HTTPS URL of the Quark instance."
   value       = module.quark_instance.url

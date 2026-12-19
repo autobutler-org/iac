@@ -365,8 +365,14 @@ az-login: want-az
 	fi
 
 do-auth:
-	if [[ -z "$${DIGITALOCEAN_TOKEN:-}" ]]; then
-		echo "Error: missing DigitalOcean environment variable: DIGITALOCEAN_TOKEN" >&2
+	missing=()
+	for var in DIGITALOCEAN_TOKEN SPACES_ACCESS_KEY_ID SPACES_SECRET_ACCESS_KEY; do
+		if [[ -z "$${!var:-}" ]]; then
+			missing+=("$$var")
+		fi
+	done
+	if (( $${#missing[@]} > 0 )); then
+		echo "Error: missing DigitalOcean environment variable(s): $${missing[*]}" >&2
 		echo "  See digitalocean/autobutler/README.md for setup." >&2
 		exit 1
 	fi

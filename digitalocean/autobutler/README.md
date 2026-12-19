@@ -1,7 +1,7 @@
 # DigitalOcean Quark Infrastructure
 
-Parallel Terraform stack deploying `quark-instance`, `quark-headscale`, and DigitalOcean DNS onto DigitalOcean while
-leaving `azure/autobutler/` untouched.
+Parallel Terraform stack deploying `quark` (DigitalOcean Spaces release bucket), `quark-instance`, `quark-headscale`, and
+DigitalOcean DNS onto DigitalOcean while leaving `azure/autobutler/` untouched.
 
 ## Scope
 
@@ -9,41 +9,50 @@ This stack manages:
 
 - DigitalOcean DNS apex domain `autobutler.org` (`digitalocean_domain.autobutler`) serving records for the delegated
   `ts` and `cloud` labels.
+- `digitalocean/modules/quark/`: public-read + listable Spaces bucket (`autobutler-quark-releases`) for GoReleaser and
+  NixOS OTA dual-publish alongside Azure's `quarkrelease` account (no Spaces keys stored in Terraform state).
 - `digitalocean/modules/quark-instance/`: x86_64 Droplet running Quark + Caddy behind a Reserved IP, persistent Block
   Storage volume mounted at `/mnt/quark-data`, and a Managed PostgreSQL 17 cluster in the same VPC.
 - `digitalocean/modules/headscale/`: x86_64 Droplet running Headscale, nginx/certbot, and the provisioning service built
   from `provisioning/` (`provisioning-v1.0.0`), with `/var/lib/headscale` and `/etc/letsencrypt` bind-mounted from a
   persistent Block Storage volume and a static Reserved IP.
 
-Azure keeps `quarkrelease` (release and NixOS OTA artifact storage) and `stautobutlertfstate` (Terraform remote state
-for both stacks) for now. `factory`, `schmeide`, `ci-cluster` (Errand), and `goatcounter` are intentionally omitted
-from this stack.
+Azure keeps `quarkrelease` (dual-publish target until everyone updates) and `stautobutlertfstate` (Terraform remote
+state for both stacks) for now. `factory`, `schmeide`, `ci-cluster` (Errand), and `goatcounter` are intentionally
+omitted from this stack.
 
 ## Prerequisites and local auth
 
-Export `DIGITALOCEAN_TOKEN` and log in to Azure (for the `stautobutlertfstate` remote state backend) before running
-`make do/init`, `make do/plan`, or `make do/apply-*` (use `gmake` on macOS):
+Export `DIGITALOCEAN_TOKEN` plus a **Full Access** Spaces key (`SPACES_ACCESS_KEY_ID` and `SPACES_SECRET_ACCESS_KEY`),
+and log in to Azure (for the `stautobutlertfstate` remote state backend) before running `make do/init`, `make do/plan`,
+or `make do/apply-*` (use `gmake` on macOS):
 
 ```bash
 az login
 export DIGITALOCEAN_TOKEN="<custom-scoped-api-token>"
+export SPACES_ACCESS_KEY_ID="<full-access-spaces-key>"
+export SPACES_SECRET_ACCESS_KEY="<full-access-spaces-secret>"
 ```
 
-Terraform reads all credentials from environment variables and Azure CLI / OIDC. No credential belongs in a `.tf` file,
-a `TF_VAR_*`, or a planfile.
+DigitalOcean's Terraform provider uses the S3 Spaces API — not `DIGITALOCEAN_TOKEN` — to create and manage
+`digitalocean_spaces_bucket` resources. Remote state stays in `stautobutlertfstate` on Azure for now, so no `AWS_*`
+env vars are needed. No credential belongs in a `.tf` file, a `TF_VAR_*`, or a planfile.
 
 ## GitHub Actions authentication: token vs. OAuth
 
-Use a **custom-scoped API token** — not OAuth — for GitHub Actions:
+Use a **custom-scoped API token** and **Spaces access keys** — not OAuth — for GitHub Actions:
 
 - DigitalOcean does not offer native GitHub Actions OIDC federation like Azure Entra ID.
 - DigitalOcean OAuth apps are interactive 3-legged browser consent flows for user-facing apps, not headless CI runners.
 - Scope `DIGITALOCEAN_TOKEN` strictly to what this stack manages (Droplets, Volumes, Reserved IPs, VPCs, Firewalls, SSH
-  Keys, Databases, Domains, and Projects) and store it on the GitHub `production` environment.
-- `plan-digitalocean.yml` and `apply-digitalocean.yml` log in to Azure via OIDC (`vars.AZURE_*`) only to read/write
-  state in `stautobutlertfstate`, and pass `secrets.DIGITALOCEAN_TOKEN` to Terraform.
-- If you later move state and `quarkrelease` to DigitalOcean Spaces, generate a Spaces key at that time and run
-  `terraform init -migrate-state`.
+  Keys, Databases, Domains, and Projects) and store it along with the Full Access `SPACES_ACCESS_KEY_ID` and
+  `SPACES_SECRET_ACCESS_KEY` on the GitHub `production` environment.
+- `plan.yml` and `apply.yml` each run parallel Azure and DigitalOcean jobs (`plan-digitalocean` and
+  `apply-digitalocean`). The DigitalOcean jobs log in to Azure via OIDC (`vars.AZURE_*`) only to read/write state in
+  `stautobutlertfstate`.
+- After `autobutler-quark-releases` is created, generate a separate **bucket-scoped** (Read/Write on
+  `autobutler-quark-releases` only) Spaces key and store it in `autobutler-org/quark` for GoReleaser and NixOS OTA
+  dual-publishing. Keeping that key out of Terraform keeps its secret out of state.
 
 ## Commands
 
@@ -111,6 +120,5 @@ Droplet without losing `quark.env`, `/var/lib/quark`, or Caddy's ACME certificat
   generated on the host (`provisioning-household.key`).
 - **PostgreSQL extensions**: DigitalOcean Managed PostgreSQL 17 supports `CREATE EXTENSION pg_trgm` and
   `CREATE EXTENSION unaccent` without an allow-list configuration resource.
-- **State and release artifacts stay on Azure for now**: `stautobutlertfstate` holds this stack's state blob
-  (`digitalocean/autobutler.tfstate`) and `quarkrelease` continues serving releases and NixOS OTA artifacts until a
-  separate Spaces migration stage (see `#148`).
+- **Dual-publish release bucket**: `autobutler-quark-releases` mirrors `quarkrelease` with anonymous S3/Spaces read and
+  list access so `autobutler-org/quark` can publish to both until everyone has upgraded (see `#148`).

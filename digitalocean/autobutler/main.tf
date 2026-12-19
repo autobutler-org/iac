@@ -31,6 +31,7 @@ resource "digitalocean_project_resources" "autobutler" {
     [
       digitalocean_domain.autobutler.urn,
     ],
+    module.quark.project_resource_urns,
     module.quark_instance.project_resource_urns,
     module.quark_headscale.project_resource_urns,
   )

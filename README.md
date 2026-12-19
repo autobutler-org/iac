@@ -209,12 +209,12 @@ reserved with the cluster, which `argo.errand.cloud.autobutler.org` already name
 
 ### DigitalOcean (parallel Quark stack)
 
-`digitalocean/autobutler/` is a parallel root module that deploys `quark-instance`, `quark-headscale`, and the
-`autobutler.org` DigitalOcean DNS domain while leaving `azure/autobutler/` untouched. State stays in
-`stautobutlertfstate` (`key = "digitalocean/autobutler.tfstate"`) and `quarkrelease` stays on Azure for now, so only
-`DIGITALOCEAN_TOKEN` plus the existing Azure login/OIDC are required. `factory`, `schmeide`, `ci-cluster` (Errand),
-and `goatcounter` are omitted there for now. See `digitalocean/autobutler/README.md` for auth, GitHub Actions token
-vs. OAuth guidance, and the Headscale state-copy steps required before DNS cutover.
+`digitalocean/autobutler/` is a parallel root module that deploys the `autobutler-quark-releases` Spaces bucket,
+`quark-instance`, `quark-headscale`, and the `autobutler.org` DigitalOcean DNS domain while leaving
+`azure/autobutler/` untouched. State stays in `stautobutlertfstate` (`key = "digitalocean/autobutler.tfstate"`) and
+`quarkrelease` stays on Azure for dual-publishing during migration. `factory`, `schmeide`, `ci-cluster` (Errand), and
+`goatcounter` are omitted there for now. See `digitalocean/autobutler/README.md` for auth, GitHub Actions token vs.
+OAuth guidance, and the Headscale state-copy steps required before DNS cutover.
 
 ### Factory
 
