@@ -22,6 +22,12 @@ resource "digitalocean_project" "autobutler" {
   description = "AutoButler Quark infrastructure on DigitalOcean."
   purpose     = "Service or API"
   environment = "Production"
+
+  # DigitalOcean does not allow toggling is_default via the Projects API once a project
+  # is marked as the account default.
+  lifecycle {
+    ignore_changes = [is_default]
+  }
 }
 
 resource "digitalocean_project_resources" "autobutler" {
