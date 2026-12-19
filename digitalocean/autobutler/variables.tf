@@ -13,7 +13,7 @@ variable "tags" {
 variable "operator_ssh_public_key" {
   description = "SSH public key registered once with DigitalOcean and injected into every Droplet. Public half only."
   type        = string
-  default     = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBFF2mZiRit7xR865+/Relyro1JBD1TzGT48XeC4XGSg autobutler.org@gmail.com"
+  default     = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGw7GxV0P2qBJmwp/4qaCXnbKMZRhIkK+l38/8cSyfA3 admin@autobutler.org"
 }
 
 variable "dns_zone" {
