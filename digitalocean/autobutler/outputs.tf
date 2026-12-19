@@ -59,7 +59,7 @@ output "quark_instance_postgres_database" {
 }
 
 output "quark_instance_postgres_user" {
-  description = "Database user created for the Quark instance."
+  description = "Database user used by the Quark instance."
   value       = module.quark_instance.postgres_user
 }
 

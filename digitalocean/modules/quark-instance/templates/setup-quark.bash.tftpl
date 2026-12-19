@@ -58,6 +58,18 @@ install -d -m 0750 "$${MOUNT_PATH}/quark"
 install -d -m 0750 "$${MOUNT_PATH}/caddy"
 install -d -m 0700 -o root -g root "$${MOUNT_PATH}/config"
 
+if [ "$${DB_BACKEND}" = "postgres" ]; then
+  { set +x; } 2>/dev/null
+  TMP_ENV="$(umask 077 && mktemp "$${MOUNT_PATH}/config/quark.env.XXXXXX")"
+  cat > "$${TMP_ENV}" <<'ENVEOF'
+QUARK_DATABASE_URL=${database_url}
+ENVEOF
+  chown root:root "$${TMP_ENV}"
+  chmod 0600 "$${TMP_ENV}"
+  mv -f "$${TMP_ENV}" "$${ENV_FILE}"
+  set -x
+fi
+
 # -- 4. systemd units ------------------------------------------------------
 cat > /etc/systemd/system/caddy.service <<UNIT
 [Unit]
@@ -91,7 +103,7 @@ Requires=docker.service
 
 [Service]
 Type=simple
-ExecStartPre=/bin/sh -c 'test -s $${ENV_FILE} || { echo "Missing $${ENV_FILE}: seed QUARK_DATABASE_URL and run systemctl restart quark" >&2; exit 1; }'
+ExecStartPre=/bin/sh -c 'test -s $${ENV_FILE} || { echo "Missing $${ENV_FILE}" >&2; exit 1; }'
 ExecStartPre=-/usr/bin/docker rm -f quark
 ExecStart=/usr/bin/docker run --rm --name quark --network host \\
   -e QUARK_DB_BACKEND=postgres \\
@@ -131,11 +143,6 @@ fi
 systemctl daemon-reload
 systemctl enable --now caddy.service
 systemctl enable quark.service
-
-if [ "$${DB_BACKEND}" = "postgres" ] && [ ! -s "$${ENV_FILE}" ]; then
-  log "WARNING: $${ENV_FILE} is missing or empty. Seed QUARK_DATABASE_URL there and run: systemctl start quark.service"
-else
-  systemctl restart quark.service
-fi
+systemctl restart quark.service
 
 log "Quark instance setup complete for https://$${HOSTNAME_FQDN}"
