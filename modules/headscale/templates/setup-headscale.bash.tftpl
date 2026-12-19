@@ -249,9 +249,11 @@ $${CERTBOT_CMD} \
 rm -rf ${source_dir}
 git clone --depth 1 --branch ${repo_ref} ${repo_url} ${source_dir}
 
-cd ${source_dir}
+# The service is a Go module of its own in a subdirectory, with no go.mod at the repository
+# root, so the build runs from inside it.
+cd ${source_dir}/${provisioning_package}
 GOPATH=/root/go GOMODCACHE=/root/go/pkg/mod GOCACHE=/root/go/cache \
-  /usr/local/go/bin/go build -o /usr/local/bin/${service_name} ${provisioning_package}
+  /usr/local/go/bin/go build -o /usr/local/bin/${service_name} .
 log "Provisioning binary installed at /usr/local/bin/${service_name}"
 
 # -- 7. Provisioning service systemd unit ----------------------------------

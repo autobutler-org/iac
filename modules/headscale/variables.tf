@@ -89,7 +89,7 @@ variable "headscale_version" {
 }
 
 variable "go_version" {
-  description = "Go toolchain version installed on the VM to build the provisioning binary from source. Keep it at or above the go directive in go.mod at provisioning_repo_ref."
+  description = "Go toolchain version installed on the VM to build the provisioning binary from source. Keep it at or above the go directive in provisioning_package's go.mod at provisioning_repo_ref."
   type        = string
   default     = "1.26.6"
 }
@@ -97,19 +97,19 @@ variable "go_version" {
 variable "provisioning_repo_url" {
   description = "Git repository cloned on the VM to build the provisioning service."
   type        = string
-  default     = "https://github.com/autobutler-org/quark.git"
+  default     = "https://github.com/autobutler-org/iac.git"
 }
 
 variable "provisioning_repo_ref" {
   description = "Tag (or branch) of provisioning_repo_url to build, passed to git clone --branch. Use a release tag so a re-run of the setup script rebuilds the same code; a branch builds whatever its tip is at that moment."
   type        = string
-  default     = "v0.43.0"
+  default     = "provisioning-v1.0.0"
 }
 
 variable "provisioning_package" {
-  description = "Go package path within the cloned repository to build."
+  description = "Directory within the cloned repository holding the provisioning service's Go module. The setup script builds the main package at its root, so it needs no go.mod at the repository root."
   type        = string
-  default     = "./cmd/provisioning/"
+  default     = "provisioning"
 }
 
 variable "provisioning_service_name" {
@@ -119,7 +119,7 @@ variable "provisioning_service_name" {
 }
 
 variable "provisioning_source_dir" {
-  description = "Directory on the VM the provisioning repository is cloned into. Wiped and re-cloned on every run of the setup script."
+  description = "Directory on the VM the provisioning repository is cloned into. Wiped and re-cloned on every run of the setup script. The default is named for quark, the repository it used to clone; it is kept because a new path would leave the old clone behind on the VM."
   type        = string
   default     = "/opt/quark-src"
 }
