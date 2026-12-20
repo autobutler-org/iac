@@ -2,4 +2,4 @@
 # and auto-merges; quark-update.timer on the DigitalOcean Droplet pulls the new image
 # and restarts quark.service in place without replacing the Droplet.
 # renovate: datasource=docker depName=ghcr.io/autobutler-org/quark
-QUARK_VERSION=0.71.0
+QUARK_VERSION=0.71.1
