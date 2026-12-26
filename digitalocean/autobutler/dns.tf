@@ -42,6 +42,33 @@ resource "digitalocean_record" "quark_site" {
   ttl    = 300
 }
 
+resource "digitalocean_record" "errand_site" {
+  domain = digitalocean_domain.autobutler.name
+  type   = "CNAME"
+  name   = "errand"
+  value  = "autobutler-org.github.io."
+  ttl    = 300
+}
+
+resource "digitalocean_record" "lingua_site" {
+  domain = digitalocean_domain.autobutler.name
+  type   = "CNAME"
+  name   = "lingua"
+  value  = "autobutler-org.github.io."
+  ttl    = 300
+}
+
+# The GoatCounter VM is still on Azure (azure/autobutler/goatcounter.tf), and this zone does
+# not delegate `cloud` to Azure DNS, so the address is written out. It is that VM's static
+# public IP. Move it with the VM.
+resource "digitalocean_record" "goatcounter" {
+  domain = digitalocean_domain.autobutler.name
+  type   = "A"
+  name   = "goatcounter.cloud"
+  value  = "4.227.213.139"
+  ttl    = 300
+}
+
 resource "digitalocean_record" "demo" {
   domain = digitalocean_domain.autobutler.name
   type   = "CNAME"
