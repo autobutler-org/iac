@@ -24,10 +24,9 @@ runners:
   - label: x64
     arch: amd64
 
+# Off until there is somewhere to send it. To turn it on, remove `enabled` and set the endpoint and
+# Secret as ERRAND.md describes.
 telemetry:
+  enabled: false
   clusterName: errand-pilot
   environment: pilot
-  otlp:
-    # Set the endpoint at install time, or here once one is chosen.
-    endpoint: ""
-    secret: otlp

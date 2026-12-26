@@ -30,31 +30,42 @@ pilot is slower than hosted runners, check this first.
 
 You need `kubectl`, `helm`, and `doctl` signed in to the account.
 
-1. In the organization's GitHub settings, create a GitHub App with only the organization permission **Self-hosted
-   runners: read and write**. Install it, note the app ID and installation ID, and download a private key.
+1. Use the organization's existing GitHub App `autobutler-errand`: app ID `5535744`, installation ID `176747827`. It
+   can only manage self-hosted runners and read Actions. You need one of its private keys, which can be created in the
+   App's settings.
 2. In **Actions, Runner groups**, make sure the group `errand` exists and allows only the repositories you choose.
    A job here can take over its node, so do not add a repository whose fork pull requests run without approval.
-3. Create the two Secrets, which never go in Terraform or git:
+3. Create the Secret, which never goes in Terraform or git:
 
    ```bash
    doctl kubernetes cluster kubeconfig save errand-pilot
    kubectl create namespace errand
    kubectl -n errand create secret generic github-app \
-     --from-literal=github_app_id=<app id> \
-     --from-literal=github_app_installation_id=<installation id> \
+     --from-literal=github_app_id=5535744 \
+     --from-literal=github_app_installation_id=176747827 \
      --from-file=github_app_private_key=<downloaded .pem file>
-   kubectl -n errand create secret generic otlp --from-literal=header-value='<complete Authorization header value>'
    ```
 
 4. Install the chart:
 
    ```bash
    helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.2.0 \
-     -n errand -f digitalocean/autobutler/errand-values.yaml \
-     --set telemetry.otlp.endpoint=https://<otlp endpoint>
+     -n errand -f digitalocean/autobutler/errand-values.yaml
    ```
 
 5. Run a job with `runs-on: errand-x64`. The first one waits for a node to start; record how long that takes.
+
+## Turn on telemetry
+
+It is off because no destination has been chosen. Create the Secret, remove `enabled: false` from
+`errand-values.yaml`, set `telemetry.otlp.endpoint` and `telemetry.otlp.secret: otlp` there, and run the install
+command again.
+
+```bash
+kubectl -n errand create secret generic otlp --from-literal=header-value='<complete Authorization header value>'
+```
+
+## Check the idle state
 
 With no jobs, `kubectl get nodes` should show only the system node.
 
@@ -62,4 +73,4 @@ With no jobs, `kubectl get nodes` should show only the system node.
 
 1. `helm uninstall errand -n errand`, while the cluster is still up, so the runners leave GitHub.
 2. Delete `errand.tf`, `errand-values.yaml` and this file in a pull request. Merging it destroys the cluster.
-3. Delete the GitHub App and revoke the OTLP token.
+3. Delete the App's private key, and revoke the OTLP token if there is one.
