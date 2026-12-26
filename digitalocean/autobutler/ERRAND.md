@@ -1,0 +1,65 @@
+# Errand pilot
+
+A small DigitalOcean Kubernetes cluster that runs GitHub Actions jobs through
+[Errand](https://github.com/autobutler-org/errand). It exists to test releases and run one pilot job. Quark's CI
+stays on GitHub-hosted runners.
+
+**The pilot ends on 2027-01-31.** Every plan after that date prints a warning until the cluster is gone or the date
+in `errand.tf` is moved.
+
+## Cost
+
+Checked on 2026-12-25 against DigitalOcean's [Droplet](https://www.digitalocean.com/pricing/droplets) and
+[Kubernetes](https://docs.digitalocean.com/products/kubernetes/details/pricing/) prices. Nodes are billed by the
+second for at most 672 hours a month.
+
+| Item | Rate | No jobs | Worst case |
+| --- | --- | --- | --- |
+| Control plane, `ha = false` | Free | $0 | $0 |
+| System node, `s-2vcpu-4gb`, always on | $0.03571 an hour | $24 | $24 |
+| Runner node, `s-4vcpu-8gb`, 0 to 1 | $0.07143 an hour | $0 | $48 |
+| **Month** | | **$24** | **$72** |
+
+`max_nodes = 1` is what holds the limit. Outbound traffic past the included allowance is $0.01 per GiB. A load
+balancer or volume would add to this, and nothing here creates one.
+
+These are shared vCPUs. The dedicated 4 vCPU node (`c-4`) is $84 a month by itself, which breaks the limit. If the
+pilot is slower than hosted runners, check this first.
+
+## Install
+
+You need `kubectl`, `helm`, and `doctl` signed in to the account.
+
+1. In the organization's GitHub settings, create a GitHub App with only the organization permission **Self-hosted
+   runners: read and write**. Install it, note the app ID and installation ID, and download a private key.
+2. In **Actions, Runner groups**, make sure the group `errand` exists and allows only the repositories you choose.
+   A job here can take over its node, so do not add a repository whose fork pull requests run without approval.
+3. Create the two Secrets, which never go in Terraform or git:
+
+   ```bash
+   doctl kubernetes cluster kubeconfig save errand-pilot
+   kubectl create namespace errand
+   kubectl -n errand create secret generic github-app \
+     --from-literal=github_app_id=<app id> \
+     --from-literal=github_app_installation_id=<installation id> \
+     --from-file=github_app_private_key=<downloaded .pem file>
+   kubectl -n errand create secret generic otlp --from-literal=header-value='<complete Authorization header value>'
+   ```
+
+4. Install the chart:
+
+   ```bash
+   helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.2.0 \
+     -n errand -f digitalocean/autobutler/errand-values.yaml \
+     --set telemetry.otlp.endpoint=https://<otlp endpoint>
+   ```
+
+5. Run a job with `runs-on: errand-x64`. The first one waits for a node to start; record how long that takes.
+
+With no jobs, `kubectl get nodes` should show only the system node.
+
+## Tear down
+
+1. `helm uninstall errand -n errand`, while the cluster is still up, so the runners leave GitHub.
+2. Delete `errand.tf`, `errand-values.yaml` and this file in a pull request. Merging it destroys the cluster.
+3. Delete the GitHub App and revoke the OTLP token.

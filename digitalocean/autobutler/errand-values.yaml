@@ -1,0 +1,33 @@
+# Values for the Errand chart on the errand-pilot cluster. See ERRAND.md.
+github:
+  configUrl: https://github.com/autobutler-org
+  secret: github-app
+  runnerGroup: errand
+
+defaults:
+  # The pool holds one node, and one job fills it. Further jobs wait in GitHub.
+  maxRunners: 1
+  # The node has 6 GiB for pods. Requests leave room for DOKS's own daemons.
+  resources:
+    limits: { cpu: 4, memory: 5Gi }
+    requests: { cpu: 3, memory: 4500Mi }
+  pod:
+    nodeSelector:
+      errand.autobutler.org/runner: "true"
+    tolerations:
+      - key: errand.autobutler.org/runner
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+
+runners:
+  - label: x64
+    arch: amd64
+
+telemetry:
+  clusterName: errand-pilot
+  environment: pilot
+  otlp:
+    # Set the endpoint at install time, or here once one is chosen.
+    endpoint: ""
+    secret: otlp
