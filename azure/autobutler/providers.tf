@@ -22,6 +22,8 @@ provider "azuread" {}
 
 provider "helm" {}
 
+# State still names this alias, which tflint cannot see.
+# tflint-ignore: terraform_unused_declarations
 provider "helm" {
   alias = "factory"
 }
