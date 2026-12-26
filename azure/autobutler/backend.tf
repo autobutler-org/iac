@@ -33,20 +33,15 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.0"
     }
-    # The CI cluster looks up the github-actions-iac service principal. A floor would
-    # do in a shared module; the root is where the pin lives. 3.x is the current major.
+    # azuread, helm and random are only here to drop old state. See providers.tf.
     azuread = {
       source  = "hashicorp/azuread"
       version = "~> 3.0"
     }
-    # Helm installs Argo CD and External Secrets. 3.x is the current major. Auth is
-    # kubelogin, not the AKS admin certificate. See providers.tf.
     helm = {
       source  = "hashicorp/helm"
       version = "~> 3.0"
     }
-    # The factory PostgreSQL admin password is an ephemeral random_password. Ephemeral
-    # resources arrived in 3.7.
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"

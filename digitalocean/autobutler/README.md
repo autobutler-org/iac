@@ -22,8 +22,7 @@ This stack manages:
 
 Azure keeps `quarkrelease` (dual-publish target until everyone updates) and `stautobutlertfstate` (Azure stack remote
 state). DigitalOcean keeps its own remote state in the private, versioned `autobutler-tfstate` Space (see
-`bootstrap/README.md`). `factory`, `schmeide`, `ci-cluster` (Errand), and `goatcounter` are intentionally omitted from
-this stack.
+`bootstrap/README.md`). `schmeide` and `goatcounter` are intentionally omitted from this stack.
 
 ## Prerequisites and local auth
 

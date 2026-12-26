@@ -179,64 +179,11 @@ our infrastructure. It is one small Arm VM, like headscale, with GoatCounter ser
 OS disk, and a daily backup to a private blob container. The admin password is generated on the VM, never in
 terraform. `modules/goatcounter/README.md` has the login, restore and upgrade steps.
 
-### CI cluster
-
-`modules/ci-cluster/` is AutoButler's own CI, not the ten-node product sketch. Terraform
-owns the cluster, the registry, the cache account, the identities, and the Key Vault.
-Argo CD owns the runner chart, and the chart is not in this repo. Other people install
-that chart without this repo's state.
-
-The cluster is the Free tier. The research cost table used AKS Standard for a ten-node
-always-on sketch. This install does not need that uptime SLA. One `Standard_D2s_v6`
-system node stays up, and it does not run jobs. The Arm runner pool starts at 2 nodes
-and can grow to 100. The x64 runner pool starts empty and can grow to the same ceiling.
-
-`argo.errand.cloud.autobutler.org` is an alias A record for a static public IP reserved
-in the cluster resource group. The Argo Service attaches that address. Runners still
-dial out to GitHub. The registry and the cache have their own Azure hostnames.
-
-Before the first apply, someone who can assign roles has to re-run
-`./bootstrap/github-oidc.bash create`. The GitHub Actions identity is a Contributor, and
-Contributor cannot write role assignments. The script adds Role Based Access Control
-Administrator on the subscription, constrained to the five built-in roles this cluster
-assigns. Without that re-run the apply fails on the first role assignment. Apply happens
-from `main` via CI. Do not apply this from a laptop.
-
-Argo CD lives in the next layer, `azure/autobutler/ci-gitops.tf`, not in the cluster
-module. Terraform installs Argo CD and External Secrets once. Argo applies what is under
-`gitops/autobutler/apps`. The runner chart is still not in this repo. Argo's server attaches the public IP
-reserved with the cluster, which `argo.errand.cloud.autobutler.org` already names.
-
 ### DigitalOcean (parallel Quark stack)
 
 `digitalocean/autobutler/` is a parallel root module that deploys the `autobutler-quark-releases` Spaces bucket,
 `quark-instance`, `quark-headscale`, and the `autobutler.org` DigitalOcean DNS domain while leaving
 `azure/autobutler/` untouched. State stays in `stautobutlertfstate` (`key = "digitalocean/autobutler.tfstate"`) and
-`quarkrelease` stays on Azure for dual-publishing during migration. `factory`, `schmeide`, `ci-cluster` (Errand), and
-`goatcounter` are omitted there for now. See `digitalocean/autobutler/README.md` for auth, GitHub Actions token vs.
+`quarkrelease` stays on Azure for dual-publishing during migration. `schmeide` and `goatcounter`
+are omitted there for now. See `digitalocean/autobutler/README.md` for auth, GitHub Actions token vs.
 OAuth guidance, and the Headscale state-copy steps required before DNS cutover.
-
-### Factory
-
-`modules/factory/` is the infrastructure for the
-[factory](https://github.com/autobutler-org/factory) MVP: its own AKS cluster, a PostgreSQL
-flexible server with the `factory` and `substrate` databases, a Key Vault, managed
-Prometheus with Azure Managed Grafana, a private container for Agent Substrate snapshots,
-and `factory.cloud.autobutler.org`. Agent workers are Kubernetes Jobs in
-`factory-workers` on a tainted Arm pool; Substrate may come later. It is a
-cluster of its own, not a node pool in `autobutler-ci`, because agent sessions run
-unreviewed code and should not share a control plane with the CI credentials.
-
-The cluster runs Kubernetes 1.37, ahead of CI, so Substrate stays possible: it needs APIs
-that 1.36 serves only as beta. PostgreSQL is in `eastus2` because flexible server provisioning is
-restricted in `eastus` for this subscription; its firewall admits the cluster's one
-static egress address. The admin password is an ephemeral value written only to
-write-only arguments, so it is in no plan and no state.
-
-`azure/autobutler/factory-gitops.tf` installs External Secrets and the `factory` and
-`factory-workers` namespaces. Grafana's reader role and the apply identity's Grafana
-Admin role are two more roles in `bootstrap/github-oidc.bash`'s condition, so re-run its
-`create` before the first apply. There is no Argo CD here: autobutler-org/factory deploys its own chart with
-the federated deploy identity. `modules/factory/README.md` has the kubeconfig steps, the
-database roles and URLs a person creates after the first apply, and what the chart
-consumes.

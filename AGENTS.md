@@ -145,7 +145,7 @@ so anything that must stay confidential comes from a data source such as Key Vau
 generated where it is used (the headscale household key, see `modules/headscale/README.md`),
 never from a `TF_VAR`. A secret Azure needs at create time, like a PostgreSQL admin
 password, is an `ephemeral` resource passed only to write-only (`*_wo`) arguments, so it
-reaches neither the planfile nor state (see `modules/factory/postgresql.tf`). The DigitalOcean
+reaches neither the planfile nor state (see `modules/quark-instance/postgresql.tf`). The DigitalOcean
 jobs in `plan.yml` and `apply.yml` read `DIGITALOCEAN_TOKEN`, `SPACES_ACCESS_KEY_ID`, and
 `SPACES_SECRET_ACCESS_KEY` from the `production` environment — with no Azure login — because
 DigitalOcean does not offer native GitHub Actions OIDC federation.
