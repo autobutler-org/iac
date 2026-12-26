@@ -19,6 +19,7 @@ This stack manages:
 - `digitalocean/modules/headscale/`: x86_64 Droplet running Headscale, nginx/certbot, and the provisioning service built
   from `provisioning/` (`provisioning-v1.0.0`), with `/var/lib/headscale` and `/etc/letsencrypt` bind-mounted from a
   persistent Block Storage volume and a static Reserved IP.
+- `errand.tf`: a small Kubernetes cluster for the Errand pilot, which ends on 2027-01-31. See [ERRAND.md](ERRAND.md).
 
 Azure keeps `quarkrelease` (dual-publish target until everyone updates) and `stautobutlertfstate` (Azure stack remote
 state). DigitalOcean keeps its own remote state in the private, versioned `autobutler-tfstate` Space (see
@@ -48,7 +49,7 @@ Use a **custom-scoped API token** and **Spaces access keys** — not OAuth — f
 - DigitalOcean does not offer native GitHub Actions OIDC federation like Azure Entra ID.
 - DigitalOcean OAuth apps are interactive 3-legged browser consent flows for user-facing apps, not headless CI runners.
 - Scope `DIGITALOCEAN_TOKEN` strictly to what this stack manages (Droplets, Volumes, Reserved IPs, VPCs, Firewalls, SSH
-  Keys, Databases, Domains, CDNs, Certificates, and Projects) and store it along with the Full Access
+  Keys, Databases, Domains, CDNs, Certificates, Projects, and Kubernetes) and store it along with the Full Access
   `SPACES_ACCESS_KEY_ID` and `SPACES_SECRET_ACCESS_KEY` on the GitHub `production` environment.
 - `plan.yml` and `apply.yml` each run parallel Azure and DigitalOcean jobs (`plan-digitalocean` and
   `apply-digitalocean`). The DigitalOcean jobs authenticate solely with `DIGITALOCEAN_TOKEN`,
