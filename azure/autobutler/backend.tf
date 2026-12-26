@@ -33,18 +33,5 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.0"
     }
-    # azuread, helm and random are only here to drop old state. See providers.tf.
-    azuread = {
-      source  = "hashicorp/azuread"
-      version = "~> 3.0"
-    }
-    helm = {
-      source  = "hashicorp/helm"
-      version = "~> 3.0"
-    }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.7"
-    }
   }
 }
