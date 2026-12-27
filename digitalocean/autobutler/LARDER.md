@@ -25,8 +25,8 @@ Traffic between the cluster and the bucket stays in `nyc3`.
 ## Install
 
 You need `kubectl`, `docker`, the cluster's kubeconfig, and `DIGITALOCEAN_TOKEN` in the environment. The commands
-print no secret. Terraform makes the bucket from `larder.tf`, so that has to be merged and applied before the workflow
-at the end can pass.
+print no secret. Terraform makes the bucket from `larder.tf`. Merge and apply that first, because DigitalOcean refuses a
+key for a bucket that does not exist (`invalid grant`).
 
 ```bash
 umask 077; mkdir larder-secrets; cd larder-secrets
