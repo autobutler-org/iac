@@ -1,0 +1,70 @@
+# Installs Larder on the errand-pilot cluster with digitalocean/autobutler/larder-values.yaml, then
+# checks it. Run it by hand to see its state. See LARDER.md.
+name: Larder
+on:
+  push:
+    branches: [main]
+    paths:
+      - digitalocean/autobutler/larder-cluster.yaml
+      - digitalocean/autobutler/larder-values.yaml
+      - .github/workflows/larder.yml
+  workflow_dispatch:
+
+concurrency:
+  group: larder
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CHART_VERSION: 0.1.0
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Get cluster access
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer ${DIGITALOCEAN_TOKEN}" "https://api.digitalocean.com/v2/$1"; }
+          id="$(api 'kubernetes/clusters?per_page=200' | jq -er '.kubernetes_clusters[] | select(.name == "errand-pilot") | .id')"
+          umask 077
+          api "kubernetes/clusters/${id}/kubeconfig?expiry_seconds=1800" > "${RUNNER_TEMP}/kubeconfig"
+          echo "KUBECONFIG=${RUNNER_TEMP}/kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Look for the Secrets
+        run: |
+          kubectl -n larder get secret larder larder-tls postgres otlp > /dev/null ||
+            { echo "::error::Create the Secrets first, as LARDER.md describes."; exit 1; }
+
+      - name: Install Postgres and the cluster's name for Larder
+        run: |
+          kubectl apply -f digitalocean/autobutler/larder-cluster.yaml
+          kubectl -n larder rollout status statefulset/postgres --timeout 5m
+
+      - name: Install the chart
+        run: |
+          helm upgrade --install larder oci://ghcr.io/autobutler-org/charts/larder --version "$CHART_VERSION" \
+            --namespace larder -f digitalocean/autobutler/larder-values.yaml --wait --timeout 12m
+
+      - name: Check it
+        run: |
+          kubectl -n larder exec deploy/larder -- larder doctor
+
+      - name: Show what is running
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl -n larder get pods,pvc -o wide
+          kubectl -n larder get events --sort-by=.lastTimestamp | tail -40
+
+      - name: Remove cluster access
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kubeconfig"
