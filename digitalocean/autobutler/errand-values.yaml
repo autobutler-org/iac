@@ -26,7 +26,7 @@ runners:
   # The three quark labels share that pool, so jobs past max_nodes wait for a node.
   - label: x64-quark-full
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-full:latest
+    image: ghcr.io/autobutler-org/quark/ci-full:3319299e657f8584a01c85810b62afccca504a46
     maxRunners: 18
     # The node has 13 GiB for pods.
     resources:
@@ -43,7 +43,7 @@ runners:
   # The same without Flutter, which pulls in a fraction of the time.
   - label: x64-quark-backend
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-backend:latest
+    image: ghcr.io/autobutler-org/quark/ci-backend:3319299e657f8584a01c85810b62afccca504a46
     maxRunners: 18
     # The node has 13 GiB for pods.
     resources:
@@ -60,7 +60,7 @@ runners:
   # The same without the backend's tools.
   - label: x64-quark-frontend
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-frontend:latest
+    image: ghcr.io/autobutler-org/quark/ci-frontend:3319299e657f8584a01c85810b62afccca504a46
     maxRunners: 18
     # The node has 13 GiB for pods.
     resources:
