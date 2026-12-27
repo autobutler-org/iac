@@ -23,9 +23,44 @@ runners:
           effect: NoSchedule
   # Quark's CI, with Go, Flutter and the rest already in the image. Keep maxRunners equal to
   # max_nodes of the quark pool in errand.tf: one job fills a node.
+  # The three quark labels share that pool, so jobs past max_nodes wait for a node.
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:latest
+    maxRunners: 18
+    # The node has 13 GiB for pods.
+    resources:
+      limits: { cpu: 8, memory: 12Gi }
+      requests: { cpu: 6, memory: 11Gi }
+    pod:
+      nodeSelector:
+        errand.autobutler.org/quark: "true"
+      tolerations:
+        - key: errand.autobutler.org/quark
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+  # The same without Flutter, which pulls in a fraction of the time.
+  - label: x64-quark-backend
+    arch: amd64
+    image: ghcr.io/autobutler-org/quark/ci-backend:latest
+    maxRunners: 18
+    # The node has 13 GiB for pods.
+    resources:
+      limits: { cpu: 8, memory: 12Gi }
+      requests: { cpu: 6, memory: 11Gi }
+    pod:
+      nodeSelector:
+        errand.autobutler.org/quark: "true"
+      tolerations:
+        - key: errand.autobutler.org/quark
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+  # The same without the backend's tools.
+  - label: x64-quark-frontend
+    arch: amd64
+    image: ghcr.io/autobutler-org/quark/ci-frontend:latest
     maxRunners: 18
     # The node has 13 GiB for pods.
     resources:
