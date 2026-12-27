@@ -22,6 +22,21 @@ Checked on 2026-12-27.
 
 Traffic between the cluster and the bucket stays in `nyc3`.
 
+## What it changes
+
+[One job](https://github.com/autobutler-org/quark/actions/runs/52188152942) downloaded Quark's packages from the public
+registries and through Larder in turn on 2026-12-27, each time with an empty cache. Median seconds:
+
+| | Public registry | Larder | Larder, first time |
+| --- | --- | --- | --- |
+| `npm ci` | 34.4 | 33.6 | 40.0 |
+| `go mod download` | 6.2 | 8.6 | 27.9 |
+| `flutter pub get` | 21.5 | 18.7 | 24.5 |
+| `docker pull postgres:19` | 5.4 | 5.4 | 7.8 |
+
+It makes Quark's jobs no faster, so their workflows do not use it. `npm ci` takes 31 seconds even with every package
+already on disk. [larder#45](https://github.com/autobutler-org/larder/issues/45) is about the Go modules.
+
 ## Install
 
 You need `kubectl`, `docker`, the cluster's kubeconfig, and `DIGITALOCEAN_TOKEN` in the environment. The commands
@@ -80,15 +95,18 @@ In a job on one of Errand's runners, before anything installs packages:
 - name: Use larder
   run: |
     token="$(jq -n --rawfile token /var/run/larder/token '{token: ($token | rtrimstr("\n"))}' |
-      curl -fsS https://larder.autobutler.org/auth/oidc --json @- | jq -er .token)"
+      curl -fsS -H 'Content-Type: application/json' -d @- https://larder.autobutler.org/auth/oidc | jq -er .token)"
     echo "::add-mask::$token"
     echo "machine larder.autobutler.org login errand password $token" >> ~/.netrc
     npm config set --location=user //larder.autobutler.org/npm/:_authToken "$token"
+    docker login larder.autobutler.org --username errand --password-stdin <<< "$token"
     {
       echo "NPM_CONFIG_REGISTRY=https://larder.autobutler.org/npm/"
       echo "GOPROXY=https://larder.autobutler.org/go"
     } >> "$GITHUB_ENV"
 ```
+
+Docker Hub's `postgres:19` is then `larder.autobutler.org/docker.io/library/postgres:19`.
 
 Dart also needs a change to the job's copy of `pubspec.lock`; see
 [Larder's documentation](https://github.com/autobutler-org/larder/blob/main/docs/configuration.md#dart-and-flutter-packages).
