@@ -18,9 +18,11 @@ second for at most 672 hours a month.
 | Control plane, `ha = false` | Free | $0 | $0 |
 | System node, `s-2vcpu-4gb`, always on | $0.03571 an hour | $24 | $24 |
 | Runner node, `s-4vcpu-8gb`, 0 to 1 | $0.07143 an hour | $0 | $48 |
-| **Month** | | **$24** | **$72** |
+| Quark runner nodes, `s-8vcpu-16gb`, 0 to 10 | $0.14286 an hour each | $0 | $960 |
+| **Month** | | **$24** | **$1,032** |
 
-`max_nodes = 1` is what holds the limit. Outbound traffic past the included allowance is $0.01 per GiB. A load
+The worst case needs every node busy all month. `max_nodes` on each pool is what holds the limit. Nodes also count
+toward the account's Droplet limit. Outbound traffic past the included allowance is $0.01 per GiB. A load
 balancer or volume would add to this, and nothing here creates one.
 
 These are shared vCPUs. The dedicated 4 vCPU node (`c-4`) is $84 a month by itself, which breaks the limit. If the
@@ -46,7 +48,7 @@ You need `kubectl`, `helm`, and `doctl` signed in to the account.
      --from-file=github_app_private_key=<downloaded .pem file>
    ```
 
-4. Install the chart:
+4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`:
 
    ```bash
    helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.2.0 \
@@ -68,6 +70,11 @@ kubectl -n errand create secret generic otlp --from-literal=header-value='<compl
 ## Check the idle state
 
 With no jobs, `kubectl get nodes` should show only the system node.
+
+## See what is running
+
+Run the [Errand workflow](https://github.com/autobutler-org/iac/actions/workflows/errand.yml) by hand. It applies the
+values again, which changes nothing if they are current, and prints the nodes, pods, recent events and Droplet limit.
 
 ## Tear down
 
