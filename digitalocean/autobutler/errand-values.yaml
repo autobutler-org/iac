@@ -29,9 +29,10 @@ runners:
     image: ghcr.io/autobutler-org/quark/ci-full:latest
     maxRunners: 6
 
-# Off until there is somewhere to send it. To turn it on, remove `enabled` and set the endpoint and
-# Secret as ERRAND.md describes.
+# Metrics go to Grafana Cloud. The Secret holds the complete Authorization header, see ERRAND.md.
 telemetry:
-  enabled: false
   clusterName: errand-pilot
   environment: pilot
+  otlp:
+    endpoint: https://otlp-gateway-prod-us-west-0.grafana.net/otlp
+    secret: otlp
