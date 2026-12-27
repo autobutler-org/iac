@@ -4,30 +4,41 @@ github:
   secret: github-app
   runnerGroup: errand
 
-defaults:
-  # The node has 6 GiB for pods, and one job fills it. Requests leave room for DOKS's own daemons.
-  resources:
-    limits: { cpu: 4, memory: 5500Mi }
-    requests: { cpu: 3, memory: 4500Mi }
-  pod:
-    nodeSelector:
-      errand.autobutler.org/runner: "true"
-    tolerations:
-      - key: errand.autobutler.org/runner
-        operator: Equal
-        value: "true"
-        effect: NoSchedule
-
-# Together these may ask for one more node than max_nodes in errand.tf. That job waits for a node.
 runners:
+  # The pool holds one node, and one job fills it. Further jobs wait in GitHub.
   - label: x64
     arch: amd64
     maxRunners: 1
-  # Quark's CI, with Go, Flutter and the rest already in the image.
+    # The node has 6 GiB for pods. Requests leave room for DOKS's own daemons.
+    resources:
+      limits: { cpu: 4, memory: 5Gi }
+      requests: { cpu: 3, memory: 4500Mi }
+    pod:
+      nodeSelector:
+        errand.autobutler.org/runner: "true"
+      tolerations:
+        - key: errand.autobutler.org/runner
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+  # Quark's CI, with Go, Flutter and the rest already in the image. Keep maxRunners equal to
+  # max_nodes of the quark pool in errand.tf: one job fills a node.
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:latest
-    maxRunners: 6
+    maxRunners: 18
+    # The node has 13 GiB for pods.
+    resources:
+      limits: { cpu: 8, memory: 12Gi }
+      requests: { cpu: 6, memory: 11Gi }
+    pod:
+      nodeSelector:
+        errand.autobutler.org/quark: "true"
+      tolerations:
+        - key: errand.autobutler.org/quark
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
 
 # Metrics go to Grafana Cloud. The Secret holds the complete Authorization header, see ERRAND.md.
 telemetry:
