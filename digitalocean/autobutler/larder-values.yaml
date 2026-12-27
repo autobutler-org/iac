@@ -1,0 +1,64 @@
+# Values for the Larder chart on the errand-pilot cluster. See LARDER.md.
+
+# One server on the system node, beside Errand's controller. Its CPU limit leaves the controller some.
+replicas: 1
+resources:
+  requests: { cpu: 250m, memory: 640Mi }
+  limits: { cpu: 1500m, memory: 1Gi }
+
+# Only the cluster's own jobs use it, so there is no load balancer to pay for. larder-cluster.yaml
+# points the name in public_url at this Service inside the cluster.
+service:
+  type: ClusterIP
+
+# To ask the cluster for the keys that sign its runners' tokens.
+serviceAccount:
+  mountToken: true
+
+config:
+  public_url: https://larder.autobutler.org
+  storage:
+    endpoint: https://nyc3.digitaloceanspaces.com
+    bucket: autobutler-larder-pilot
+    max_cache_bytes: 50GiB
+  # Logs what the minimum age would refuse, and serves it.
+  age_gate:
+    mode: observe
+  oci:
+    upstreams:
+      docker.io: { url: https://registry-1.docker.io }
+      ghcr.io: { url: https://ghcr.io }
+  npm:
+    url: https://registry.npmjs.org
+  go:
+    url: https://proxy.golang.org
+  pub:
+    url: https://pub.dev
+  auth:
+    issuers:
+      - name: cluster
+        issuer: https://kubernetes.default.svc.cluster.local
+        audience: https://larder.autobutler.org
+        ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    # The service accounts of Errand's runners. They can read and never push.
+    rules:
+      - issuer: cluster
+        match: { sub: "system:serviceaccount:errand:errand-x64-gha-rs-no-permission" }
+        read: ["*"]
+      - issuer: cluster
+        match: { sub: "system:serviceaccount:errand:errand-x64-quark-full-gha-rs-no-permission" }
+        read: ["*"]
+      - issuer: cluster
+        match: { sub: "system:serviceaccount:errand:errand-x64-quark-backend-gha-rs-no-permission" }
+        read: ["*"]
+      - issuer: cluster
+        match: { sub: "system:serviceaccount:errand:errand-x64-quark-frontend-gha-rs-no-permission" }
+        read: ["*"]
+
+env:
+  GOMEMLIMIT: 576MiB
+  OTEL_EXPORTER_OTLP_ENDPOINT: https://otlp-gateway-prod-us-west-0.grafana.net/otlp
+  OTEL_RESOURCE_ATTRIBUTES: k8s.cluster.name=errand-pilot,deployment.environment.name=pilot
+envFrom:
+  - secretRef: { name: otlp }

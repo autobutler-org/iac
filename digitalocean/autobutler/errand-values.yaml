@@ -4,6 +4,19 @@ github:
   secret: github-app
   runnerGroup: errand
 
+# A token for Larder in every runner. Only jobs that ask for it use it, see LARDER.md. Errand's next
+# chart keeps jobs from private addresses, and then networkPolicy.egress has to allow Larder's pods.
+defaults:
+  pod:
+    volumes:
+      - name: larder
+        projected:
+          sources:
+            - serviceAccountToken: { audience: https://larder.autobutler.org, expirationSeconds: 3600, path: token }
+  container:
+    volumeMounts:
+      - { name: larder, mountPath: /var/run/larder, readOnly: true }
+
 runners:
   # The pool holds one node, and one job fills it. Further jobs wait in GitHub.
   - label: x64

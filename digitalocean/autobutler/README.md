@@ -20,6 +20,7 @@ This stack manages:
   from `provisioning/` (`provisioning-v1.0.0`), with `/var/lib/headscale` and `/etc/letsencrypt` bind-mounted from a
   persistent Block Storage volume and a static Reserved IP.
 - `errand.tf`: a small Kubernetes cluster for the Errand pilot, which ends on 2027-01-31. See [ERRAND.md](ERRAND.md).
+- `larder.tf`: the bucket of a package cache for that cluster's jobs. See [LARDER.md](LARDER.md).
 
 Azure keeps `quarkrelease` (dual-publish target until everyone updates) and `stautobutlertfstate` (Azure stack remote
 state). DigitalOcean keeps its own remote state in the private, versioned `autobutler-tfstate` Space (see
