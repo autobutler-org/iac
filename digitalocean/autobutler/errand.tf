@@ -1,8 +1,8 @@
 # The Errand pilot: a small DOKS cluster that runs GitHub Actions jobs. See ERRAND.md for
 # the install steps, the cost and how to tear it down.
 #
-# Worst case with both nodes on all month is $72: $24 for the system node and $48 for one
-# runner node. max_nodes is the spending limit, so raising it raises the bill.
+# max_nodes on the runner pool is the spending limit, so raising it raises the bill. ERRAND.md
+# has the worst case.
 locals {
   errand_pilot_ends = "2027-01-31T00:00:00Z"
 }
@@ -54,8 +54,10 @@ resource "digitalocean_kubernetes_node_pool" "errand_runners" {
   size       = "s-4vcpu-8gb"
   auto_scale = true
   min_nodes  = 0
-  max_nodes  = 1
-  tags       = local.tags
+  # The team may have 10 Droplets, and 3 are the system node and Quark's own. s-4vcpu-8gb is the
+  # largest size it may create in nyc3.
+  max_nodes = 6
+  tags      = local.tags
 
   labels = {
     "errand.autobutler.org/runner" = "true"

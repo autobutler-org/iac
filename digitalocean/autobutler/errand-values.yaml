@@ -5,11 +5,9 @@ github:
   runnerGroup: errand
 
 defaults:
-  # The pool holds one node, and one job fills it. Further jobs wait in GitHub.
-  maxRunners: 1
-  # The node has 6 GiB for pods. Requests leave room for DOKS's own daemons.
+  # The node has 6 GiB for pods, and one job fills it. Requests leave room for DOKS's own daemons.
   resources:
-    limits: { cpu: 4, memory: 5Gi }
+    limits: { cpu: 4, memory: 5500Mi }
     requests: { cpu: 3, memory: 4500Mi }
   pod:
     nodeSelector:
@@ -20,13 +18,21 @@ defaults:
         value: "true"
         effect: NoSchedule
 
+# Together these may ask for one more node than max_nodes in errand.tf. That job waits for a node.
 runners:
   - label: x64
     arch: amd64
+    maxRunners: 1
+  # Quark's CI, with Go, Flutter and the rest already in the image.
+  - label: x64-quark-full
+    arch: amd64
+    image: ghcr.io/autobutler-org/quark/ci-full:latest
+    maxRunners: 6
 
-# Off until there is somewhere to send it. To turn it on, remove `enabled` and set the endpoint and
-# Secret as ERRAND.md describes.
+# Metrics go to Grafana Cloud. The Secret holds the complete Authorization header, see ERRAND.md.
 telemetry:
-  enabled: false
   clusterName: errand-pilot
   environment: pilot
+  otlp:
+    endpoint: https://otlp-gateway-prod-us-west-0.grafana.net/otlp
+    secret: otlp

@@ -17,11 +17,12 @@ second for at most 672 hours a month.
 | --- | --- | --- | --- |
 | Control plane, `ha = false` | Free | $0 | $0 |
 | System node, `s-2vcpu-4gb`, always on | $0.03571 an hour | $24 | $24 |
-| Runner node, `s-4vcpu-8gb`, 0 to 1 | $0.07143 an hour | $0 | $48 |
-| **Month** | | **$24** | **$72** |
+| Runner nodes, `s-4vcpu-8gb`, 0 to 6 | $0.07143 an hour each | $0 | $288 |
+| **Month** | | **$24** | **$312** |
 
-`max_nodes = 1` is what holds the limit. Outbound traffic past the included allowance is $0.01 per GiB. A load
-balancer or volume would add to this, and nothing here creates one.
+The worst case needs every node busy all month. `max_nodes` is what holds the limit. Nodes also count toward the
+team's Droplet limit, 10 on 2026-12-26. Outbound traffic past the included allowance is $0.01 per GiB. A load balancer
+or volume would add to this, and nothing here creates one.
 
 These are shared vCPUs. The dedicated 4 vCPU node (`c-4`) is $84 a month by itself, which breaks the limit. If the
 pilot is slower than hosted runners, check this first.
@@ -46,7 +47,7 @@ You need `kubectl`, `helm`, and `doctl` signed in to the account.
      --from-file=github_app_private_key=<downloaded .pem file>
    ```
 
-4. Install the chart:
+4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`:
 
    ```bash
    helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.2.0 \
@@ -55,19 +56,25 @@ You need `kubectl`, `helm`, and `doctl` signed in to the account.
 
 5. Run a job with `runs-on: errand-x64`. The first one waits for a node to start; record how long that takes.
 
-## Turn on telemetry
+## Telemetry
 
-It is off because no destination has been chosen. Create the Secret, remove `enabled: false` from
-`errand-values.yaml`, set `telemetry.otlp.endpoint` and `telemetry.otlp.secret: otlp` there, and run the install
-command again.
+Metrics go to Grafana Cloud over OTLP. The Secret `otlp` holds the token, and is made by hand:
 
 ```bash
-kubectl -n errand create secret generic otlp --from-literal=header-value='<complete Authorization header value>'
+kubectl -n errand create secret generic otlp --from-literal=header-value='Basic <base64 of instance ID:token>'
 ```
+
+In the Grafana Cloud portal, the stack's **OpenTelemetry** page creates the token and shows this value. To replace the
+token, delete the Secret, create it again, and run `kubectl -n errand rollout restart deployment errand-collector`.
 
 ## Check the idle state
 
 With no jobs, `kubectl get nodes` should show only the system node.
+
+## See what is running
+
+Run the [Errand workflow](https://github.com/autobutler-org/iac/actions/workflows/errand.yml) by hand. It applies the
+values again, which changes nothing if they are current, and prints the nodes, pods, recent events and Droplet limit.
 
 ## Tear down
 

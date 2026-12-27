@@ -1,0 +1,59 @@
+# Installs the Errand chart on the errand-pilot cluster with digitalocean/autobutler/errand-values.yaml,
+# then prints what is running. Run it by hand to see the cluster's state. See ERRAND.md.
+name: Errand
+on:
+  push:
+    branches: [main]
+    paths:
+      - digitalocean/autobutler/errand-values.yaml
+      - .github/workflows/errand.yml
+  workflow_dispatch:
+
+concurrency:
+  group: errand
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CHART_VERSION: 0.2.0
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Get cluster access
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer ${DIGITALOCEAN_TOKEN}" "https://api.digitalocean.com/v2/$1"; }
+          id="$(api 'kubernetes/clusters?per_page=200' | jq -er '.kubernetes_clusters[] | select(.name == "errand-pilot") | .id')"
+          umask 077
+          api "kubernetes/clusters/${id}/kubeconfig?expiry_seconds=1800" > "${RUNNER_TEMP}/kubeconfig"
+          echo "KUBECONFIG=${RUNNER_TEMP}/kubeconfig" >> "$GITHUB_ENV"
+          limit="$(api account | jq -r .account.droplet_limit)" || limit="unknown: the token cannot read the account"
+          used="$(api 'droplets?per_page=1' | jq -r .meta.total)" || used=unknown
+          echo "Droplet limit: ${limit}, in use: ${used}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install the chart
+        run: |
+          helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version "$CHART_VERSION" \
+            --namespace errand -f digitalocean/autobutler/errand-values.yaml --wait --timeout 5m
+
+      - name: Show what is running
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl get nodes -L doks.digitalocean.com/node-pool,node.kubernetes.io/instance-type
+          kubectl -n errand get autoscalingrunnersets,pods -o wide
+          kubectl -n errand get events --sort-by=.lastTimestamp | tail -40
+
+      - name: Remove cluster access
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kubeconfig"
