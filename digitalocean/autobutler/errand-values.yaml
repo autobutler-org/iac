@@ -21,14 +21,15 @@ runners:
           operator: Equal
           value: "true"
           effect: NoSchedule
-  # Quark's CI, with Go, Flutter and the rest already in the image. Keep maxRunners equal to
-  # max_nodes of the quark pool in errand.tf: one job fills a node.
-  # The three quark labels share that pool, so jobs past max_nodes wait for a node.
+  # Quark's CI, with Go, Flutter and the rest already in the image. The three quark labels
+  # share the quark pool in errand.tf, and jobs that do not fit wait for a node. One full job fills a
+  # node. Most jobs keep it under half busy, so a node also takes two backend jobs, or one backend
+  # and one frontend job.
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:3319299e657f8584a01c85810b62afccca504a46
     maxRunners: 15
-    # The node has 13 GiB for pods.
+    # The node has 13 GiB for pods, and DOKS's own daemons ask for 0.4 of it.
     resources:
       limits: { cpu: 8, memory: 12Gi }
       requests: { cpu: 6, memory: 11Gi }
@@ -44,11 +45,11 @@ runners:
   - label: x64-quark-backend
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-backend:3319299e657f8584a01c85810b62afccca504a46
-    maxRunners: 15
-    # The node has 13 GiB for pods.
+    maxRunners: 30
+    # The largest job measured used about 5 GiB. A job may use every CPU its neighbor leaves idle.
     resources:
-      limits: { cpu: 8, memory: 12Gi }
-      requests: { cpu: 6, memory: 11Gi }
+      limits: { cpu: 8, memory: 7Gi }
+      requests: { cpu: 3500m, memory: 5Gi }
     pod:
       nodeSelector:
         errand.autobutler.org/quark: "true"
@@ -61,11 +62,11 @@ runners:
   - label: x64-quark-frontend
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-frontend:3319299e657f8584a01c85810b62afccca504a46
+    # Two frontend jobs do not fit in a node's memory: the largest measured used about 8 GiB.
     maxRunners: 15
-    # The node has 13 GiB for pods.
     resources:
-      limits: { cpu: 8, memory: 12Gi }
-      requests: { cpu: 6, memory: 11Gi }
+      limits: { cpu: 8, memory: 9Gi }
+      requests: { cpu: 3500m, memory: 7500Mi }
     pod:
       nodeSelector:
         errand.autobutler.org/quark: "true"
