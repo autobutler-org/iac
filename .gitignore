@@ -38,3 +38,6 @@ bootstrap/**/*.json
 # Node modules for the markdown linter. package-lock.json IS committed, so the version is
 # pinned; the tree it installs is not.
 node_modules/
+
+# Local DigitalOcean credentials, see digitalocean/autobutler/README.md
+.env

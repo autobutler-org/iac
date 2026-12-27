@@ -36,6 +36,9 @@ export SPACES_ACCESS_KEY_ID="<full-access-spaces-key>"
 export SPACES_SECRET_ACCESS_KEY="<full-access-spaces-secret>"
 ```
 
+Or keep the three as `NAME=value` lines in a `.env` at the root of the repository, which git ignores, and load them with
+`set -a; . ./.env; set +a`.
+
 DigitalOcean's Terraform provider uses the S3 Spaces API — not `DIGITALOCEAN_TOKEN` — to create and manage
 `digitalocean_spaces_bucket` resources. Remote state lives in the private `autobutler-tfstate` Space via Terraform's
 S3 backend (`use_lockfile = true`), and the Makefile maps `SPACES_*` to `AWS_*` automatically (no `az login` needed
