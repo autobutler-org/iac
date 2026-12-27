@@ -18,8 +18,8 @@ second for at most 672 hours a month.
 | Control plane, `ha = false` | Free | $0 | $0 |
 | System node, `s-2vcpu-4gb`, always on | $0.03571 an hour | $24 | $24 |
 | Runner node, `s-4vcpu-8gb`, 0 to 1 | $0.07143 an hour | $0 | $48 |
-| Quark runner nodes, `s-8vcpu-16gb`, 0 to 18 | $0.14286 an hour each | $0 | $1,728 |
-| **Month** | | **$24** | **$1,800** |
+| Quark runner nodes, `s-8vcpu-16gb-amd`, 0 to 15 | $0.16667 an hour each | $0 | $1,680 |
+| **Month** | | **$24** | **$1,752** |
 
 The worst case needs every node busy all month. `max_nodes` is what holds the limit. Nodes also count toward the
 team's Droplet limit, 25 on 2026-12-26. Outbound traffic past the included allowance is $0.01 per GiB. A load balancer

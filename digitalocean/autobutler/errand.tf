@@ -73,11 +73,11 @@ resource "digitalocean_kubernetes_node_pool" "errand_runners" {
 resource "digitalocean_kubernetes_node_pool" "errand_quark" {
   cluster_id = digitalocean_kubernetes_cluster.errand.id
   name       = "quark"
-  size       = "s-8vcpu-16gb"
+  size       = "s-8vcpu-16gb-amd"
   auto_scale = true
   min_nodes  = 0
   # The team may have 25 Droplets. Four are the system node, the small runner and Quark's own two.
-  max_nodes = 18
+  max_nodes = 15
   tags      = local.tags
 
   labels = {
