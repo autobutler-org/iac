@@ -40,7 +40,7 @@ runners:
   # and one frontend job.
   - label: x64-quark-full
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-full:3319299e657f8584a01c85810b62afccca504a46
+    image: ghcr.io/autobutler-org/quark/ci-full:latest
     maxRunners: 15
     # The node has 13 GiB for pods, and DOKS's own daemons ask for 0.4 of it.
     resources:
@@ -57,7 +57,7 @@ runners:
   # The same without Flutter, which pulls in a fraction of the time.
   - label: x64-quark-backend
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-backend:3319299e657f8584a01c85810b62afccca504a46
+    image: ghcr.io/autobutler-org/quark/ci-backend:latest
     maxRunners: 30
     # The largest job measured used about 5 GiB. A job may use every CPU its neighbor leaves idle.
     resources:
@@ -74,7 +74,7 @@ runners:
   # The same without the backend's tools.
   - label: x64-quark-frontend
     arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-frontend:3319299e657f8584a01c85810b62afccca504a46
+    image: ghcr.io/autobutler-org/quark/ci-frontend:latest
     # Two frontend jobs do not fit in a node's memory: the largest measured used about 8 GiB.
     maxRunners: 15
     resources:
