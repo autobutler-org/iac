@@ -35,8 +35,8 @@ runners:
           effect: NoSchedule
   # Quark's CI, with Go, Flutter and the rest already in the image. The three quark labels
   # share the quark pool in errand.tf, and jobs that do not fit wait for a node. One full job fills a
-  # node. Most jobs keep it under half busy, so a node also takes two backend jobs, or one backend
-  # and one frontend job.
+  # node. With two of the others on it, a node's CPUs were idle 41 to 84% of the time, so it takes
+  # three, and at most two of them frontend jobs.
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:latest
@@ -61,11 +61,12 @@ runners:
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-backend:latest
     cache: *cache
-    maxRunners: 30
-    # The largest job measured used about 5 GiB. A job may use every CPU its neighbor leaves idle.
+    maxRunners: 45
+    # Two of these and the node's own daemons used 3.3 to 5.0 GiB. A job may use every CPU its
+    # neighbors leave idle.
     resources:
       limits: { cpu: 8, memory: 7Gi }
-      requests: { cpu: 3500m, memory: 5Gi }
+      requests: { cpu: 2400m, memory: 2800Mi }
     pod:
       nodeSelector:
         errand.autobutler.org/quark: "true"
@@ -79,11 +80,11 @@ runners:
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-frontend:latest
     cache: *cache
-    # Two frontend jobs do not fit in a node's memory: the largest measured used about 8 GiB.
-    maxRunners: 15
+    # One of these and the node's own daemons used 5.4 GiB.
+    maxRunners: 30
     resources:
       limits: { cpu: 8, memory: 9Gi }
-      requests: { cpu: 3500m, memory: 7500Mi }
+      requests: { cpu: 2400m, memory: 5000Mi }
     pod:
       nodeSelector:
         errand.autobutler.org/quark: "true"
