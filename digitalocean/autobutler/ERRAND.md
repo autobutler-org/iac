@@ -48,14 +48,11 @@ You need `kubectl`, `helm`, and `doctl` signed in to the account.
      --from-file=github_app_private_key=<downloaded .pem file>
    ```
 
-4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`. Until Errand 0.3.0
-   is out, the chart comes from the commit in `CHART_REF` in that workflow:
+4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`, and to update the
+   chart, change `CHART_VERSION` in that workflow:
 
    ```bash
-   git clone https://github.com/autobutler-org/errand /tmp/errand
-   git -C /tmp/errand checkout <CHART_REF>
-   helm dependency build /tmp/errand/charts/errand
-   helm upgrade --install errand /tmp/errand/charts/errand \
+   helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.3.0 \
      -n errand -f digitalocean/autobutler/errand-values.yaml
    ```
 
