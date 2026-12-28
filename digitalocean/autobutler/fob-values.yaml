@@ -1,0 +1,31 @@
+# Values for the Fob chart on the errand-pilot cluster. See FOB.md.
+
+# Both run on the system node. Two show that a server can go away at any time.
+replicas: 2
+
+# There is no load balancer, and only pods in Fob's own namespace may connect.
+service:
+  type: ClusterIP
+networkPolicy:
+  clients:
+    - podSelector: {}
+
+config:
+  # Allows a server without recovery keys and backups. Take it out before a real secret goes in.
+  development: true
+  issuers:
+    cluster: { kubernetes: in-cluster, audience: https://fob.fob.svc }
+  roles:
+    administrators:
+      people: [admin]
+      accounts: true
+      allow:
+        - { project: "*", shape: full }
+        - { project: "*", env: [dev], can: write }
+    # For the check in FOB.md, with a token of the namespace's default service account.
+    smoke-test:
+      issuer: cluster
+      claims: { sub: "system:serviceaccount:fob:default" }
+      allow:
+        - { project: smoke, shape: full }
+        - { project: smoke, env: [dev], can: write }

@@ -1,0 +1,70 @@
+# Installs Fob on the errand-pilot cluster with digitalocean/autobutler/fob-values.yaml, then
+# checks it. Run it by hand to see its state. See FOB.md.
+name: Fob
+on:
+  push:
+    branches: [main]
+    paths:
+      - digitalocean/autobutler/fob-cluster.yaml
+      - digitalocean/autobutler/fob-values.yaml
+      - .github/workflows/fob.yml
+  workflow_dispatch:
+
+concurrency:
+  group: fob
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CHART_VERSION: 0.1.0
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Get cluster access
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer ${DIGITALOCEAN_TOKEN}" "https://api.digitalocean.com/v2/$1"; }
+          id="$(api 'kubernetes/clusters?per_page=200' | jq -er '.kubernetes_clusters[] | select(.name == "errand-pilot") | .id')"
+          umask 077
+          api "kubernetes/clusters/${id}/kubeconfig?expiry_seconds=1800" > "${RUNNER_TEMP}/kubeconfig"
+          echo "KUBECONFIG=${RUNNER_TEMP}/kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Look for the Secrets
+        run: |
+          kubectl -n fob get secret fob-tls fob-root-key fob-database fob-owner-database postgres postgres-tls > /dev/null ||
+            { echo "::error::Create the Secrets first, as FOB.md describes."; exit 1; }
+
+      - name: Install Postgres
+        run: |
+          kubectl apply -f digitalocean/autobutler/fob-cluster.yaml
+          kubectl -n fob rollout status statefulset/postgres --timeout 5m
+
+      - name: Install the chart
+        run: |
+          helm upgrade --install fob oci://ghcr.io/autobutler-org/charts/fob --version "$CHART_VERSION" \
+            --namespace fob -f digitalocean/autobutler/fob-values.yaml --wait --timeout 5m
+
+      - name: Check it
+        run: |
+          helm test fob --namespace fob --logs --timeout 3m
+
+      - name: Show what is running
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl -n fob get pods,pvc -o wide
+          kubectl -n fob get events --sort-by=.lastTimestamp | tail -40
+
+      - name: Remove cluster access
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kubeconfig"

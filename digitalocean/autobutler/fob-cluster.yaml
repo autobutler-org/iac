@@ -1,0 +1,89 @@
+# What Fob needs on the errand-pilot cluster besides its chart. See FOB.md.
+
+# Everything Fob holds. The pilot has made-up secrets only, so there is one copy and no backup.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: fob
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: postgres }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: fob
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: postgres }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+          # Fob asks for TLS to a database that is not on its own machine.
+          args: [-c, ssl=on, -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+          env:
+            - { name: POSTGRES_USER, value: fob }
+            - { name: POSTGRES_PASSWORD_FILE, value: /passwords/owner }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, fob, -h, 127.0.0.1] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: tls, mountPath: /tls, readOnly: true }
+            - { name: passwords, mountPath: /passwords, readOnly: true }
+            - { name: roles, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+      volumes:
+        - { name: tls, secret: { secretName: postgres-tls, defaultMode: 0440 } }
+        - name: passwords
+          secret: { secretName: postgres, defaultMode: 0440, items: [{ key: owner, path: owner }] }
+        # Makes the servers' role, which cannot change the audit log, when the volume is empty.
+        - name: roles
+          secret: { secretName: postgres, defaultMode: 0440, items: [{ key: roles.sql, path: roles.sql }] }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 10Gi }
+---
+# Only Fob reaches its database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  namespace: fob
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: fob }
+      ports:
+        - { protocol: TCP, port: 5432 }
