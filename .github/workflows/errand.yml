@@ -17,9 +17,10 @@ permissions:
   contents: read
 
 env:
-  # Errand's main branch on 2026-12-27, to try its node cache and network policy before 0.3.0 is out, and
-  # errand#70, which keeps the containers a job starts inside the job's limits.
-  CHART_REF: 0cd16132be9f98aa3832aeb1995bff39bdf39d42
+  # Errand's main branch on 2026-12-27, to try its node cache and network policy before 0.3.0 is out,
+  # errand#70, which keeps the containers a job starts inside the job's limits, and errand#74, which gets
+  # new nodes ready before their first job.
+  CHART_REF: bf71148952babacd275d06ef4d76fa4d4114879d
 
 jobs:
   deploy:
