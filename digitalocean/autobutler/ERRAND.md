@@ -48,14 +48,29 @@ You need `kubectl`, `helm`, and `doctl` signed in to the account.
      --from-file=github_app_private_key=<downloaded .pem file>
    ```
 
-4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`:
+4. Install the chart. The Errand workflow does this for every later change to `errand-values.yaml`. Until Errand 0.3.0
+   is out, the chart comes from the commit in `CHART_REF` in that workflow:
 
    ```bash
-   helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version 0.2.0 \
+   git clone https://github.com/autobutler-org/errand /tmp/errand
+   git -C /tmp/errand checkout <CHART_REF>
+   helm dependency build /tmp/errand/charts/errand
+   helm upgrade --install errand /tmp/errand/charts/errand \
      -n errand -f digitalocean/autobutler/errand-values.yaml
    ```
 
 5. Run a job with `runs-on: errand-x64`. The first one waits for a node to start; record how long that takes.
+
+## Cache on the nodes
+
+Quark's runners mount a directory of their node at `/cache`. Jobs on the same node share it, and it goes when the node
+does. A job uses it for Go like this, together with `cache: false` on `actions/setup-go`:
+
+```yaml
+env:
+  GOCACHE: /cache/go-build
+  GOMODCACHE: /cache/go-mod
+```
 
 ## Telemetry
 
