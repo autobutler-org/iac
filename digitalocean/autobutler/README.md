@@ -22,6 +22,7 @@ This stack manages:
   `autobutler-org/quark`, at `quark.push.autobutler.org`.
 - `errand.tf`: a small Kubernetes cluster for the Errand pilot, which ends on 2027-01-31. See [ERRAND.md](ERRAND.md).
 - `larder.tf`: the bucket of a package cache for that cluster's jobs. See [LARDER.md](LARDER.md).
+- `fob-cluster.yaml`, `fob-values.yaml`: a secret store on that cluster, with made-up secrets. See [FOB.md](FOB.md).
 
 Azure keeps `quarkrelease` (dual-publish target until everyone updates) and `stautobutlertfstate` (Azure stack remote
 state). DigitalOcean keeps its own remote state in the private, versioned `autobutler-tfstate` Space (see
