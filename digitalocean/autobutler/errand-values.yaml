@@ -4,8 +4,7 @@ github:
   secret: github-app
   runnerGroup: errand
 
-# A token for Larder in every runner. Only jobs that ask for it use it, see LARDER.md. Errand's next
-# chart keeps jobs from private addresses, and then networkPolicy.egress has to allow Larder's pods.
+# A token for Larder in every runner. Only jobs that ask for it use it, see LARDER.md.
 defaults:
   pod:
     volumes:
@@ -41,6 +40,9 @@ runners:
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:latest
+    # A directory of the node at /cache, for tools that share a cache safely, such as Go. The three
+    # quark labels use the same one. Pull requests can write to it, so nothing may trust it.
+    cache: &cache { repository: autobutler-org/quark, trust: untrusted }
     maxRunners: 15
     # The node has 13 GiB for pods, and DOKS's own daemons ask for 0.4 of it.
     resources:
@@ -58,6 +60,7 @@ runners:
   - label: x64-quark-backend
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-backend:latest
+    cache: *cache
     maxRunners: 30
     # The largest job measured used about 5 GiB. A job may use every CPU its neighbor leaves idle.
     resources:
@@ -75,6 +78,7 @@ runners:
   - label: x64-quark-frontend
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-frontend:latest
+    cache: *cache
     # Two frontend jobs do not fit in a node's memory: the largest measured used about 8 GiB.
     maxRunners: 15
     resources:
@@ -88,6 +92,15 @@ runners:
           operator: Equal
           value: "true"
           effect: NoSchedule
+
+# Jobs reach cluster DNS, the public internet, and Larder's pods.
+networkPolicy:
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: larder } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: larder } }
+      ports:
+        - { protocol: TCP, port: 8443 }
 
 # Metrics go to Grafana Cloud. The Secret holds the complete Authorization header, see ERRAND.md.
 telemetry:

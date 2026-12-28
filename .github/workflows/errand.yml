@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 env:
-  CHART_VERSION: 0.2.0
+  # Errand's main branch on 2026-12-27, to try its node cache and network policy before 0.3.0 is out.
+  CHART_REF: 13502b9ceb1c8d4d860a6088a13da1e4ed99f47a
 
 jobs:
   deploy:
@@ -28,6 +29,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Checkout Errand's chart
+        uses: actions/checkout@v7
+        with:
+          repository: autobutler-org/errand
+          ref: ${{ env.CHART_REF }}
+          path: errand
 
       - name: Get cluster access
         env:
@@ -44,7 +52,8 @@ jobs:
 
       - name: Install the chart
         run: |
-          helm upgrade --install errand oci://ghcr.io/autobutler-org/charts/errand --version "$CHART_VERSION" \
+          helm dependency build errand/charts/errand
+          helm upgrade --install errand errand/charts/errand \
             --namespace errand -f digitalocean/autobutler/errand-values.yaml --wait --timeout 5m
 
       - name: Show what is running
