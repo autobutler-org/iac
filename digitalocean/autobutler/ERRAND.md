@@ -79,10 +79,10 @@ left behind into it before they start. It reads links to the archives, one per l
 kubectl -n errand create secret generic cache-links --from-file=links=links.txt
 ```
 
-An archive is a tar file, compressed with `zstd`, that holds directories of `/cache`. List every folder before its files
-(`tar --no-recursion`), because jobs cannot write to folders that `tar` has to make itself. Without the Secret, or when a
-download fails, the directory stays empty. Pull requests write to these caches, so their archives must not go to runners
-for releases either.
+An archive is a tar file, compressed with `zstd`, that holds directories of `/cache`. List every folder before its
+files (`tar --no-recursion`), because jobs cannot write to folders that `tar` has to make itself. Without the Secret,
+or when a download fails, the directory stays empty. Pull requests write to these caches, so their archives must not
+go to runners for releases either.
 
 ## Telemetry
 
