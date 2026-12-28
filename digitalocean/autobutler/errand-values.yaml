@@ -91,7 +91,7 @@ runners:
                 new=/cache/.fill
                 mkdir -p "${new}"
                 # Jobs wait for this, so a bucket that does not answer costs seconds instead of minutes.
-                get=(curl -fsS --connect-timeout 5 --max-time 90 --retry 2 --retry-max-time 60)
+                get=(curl -fsS --connect-timeout 3 --max-time 90 --retry 5 --retry-delay 1)
                 pids=()
                 while read -r link; do
                   [ -n "${link}" ] || continue
@@ -100,6 +100,8 @@ runners:
                 done <<< "${LINKS}"
                 ok=yes
                 for pid in "${pids[@]}"; do wait "${pid}" || ok=no; done
+                # A job fails if it cannot write to a folder here.
+                if [ -n "$(find "${new}" -mindepth 1 -type d ! -user runner -print -quit)" ]; then ok=no; fi
                 # Only a complete copy is used, because Go takes half a module for a whole one.
                 if [ "${ok}" = yes ]; then
                   for dir in "${new}"/*; do [ -e "/cache/${dir##*/}" ] || mv "${dir}" /cache/; done
