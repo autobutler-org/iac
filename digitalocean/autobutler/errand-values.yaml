@@ -113,6 +113,13 @@ runners:
                 rm -rf "${new}"
                 touch /cache/.filled
                 echo "complete: ${ok}, ${SECONDS} s"
+      # Quark's backend jobs use the most CPU. Without this, a machine often got three of them while
+      # another had none.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-backend } }
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
@@ -132,6 +139,11 @@ runners:
         - name: fill-cache
           image: ghcr.io/autobutler-org/quark/ci-frontend:latest
           <<: *fill-cache
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-frontend } }
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
