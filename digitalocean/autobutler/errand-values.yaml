@@ -68,6 +68,43 @@ runners:
       limits: { cpu: 8, memory: 7Gi }
       requests: { cpu: 2400m, memory: 2800Mi }
     pod:
+      initContainers:
+        - name: fill-cache
+          image: ghcr.io/autobutler-org/quark/ci-backend:latest
+          # Fills /cache on a new machine, before its first job starts, with archives of what earlier
+          # runs left behind. The Secret holds one link per line. Without it, or when a download fails,
+          # jobs start with an empty cache. The machine's other jobs wait for the lock.
+          <<: &fill-cache
+            env:
+              - name: LINKS
+                valueFrom: { secretKeyRef: { name: cache-links, key: links, optional: true } }
+            securityContext: { runAsUser: 0, runAsNonRoot: false }
+            volumeMounts:
+              - { name: errand-cache, mountPath: /cache }
+            command:
+              - bash
+              - -c
+              - |
+                exec 9> /cache/.fill.lock
+                flock 9
+                if [ -z "${LINKS}" ] || [ -e /cache/.filled ]; then exit 0; fi
+                new=/cache/.fill
+                mkdir -p "${new}"
+                pids=()
+                while read -r link; do
+                  [ -n "${link}" ] || continue
+                  (set -o pipefail; curl -fsS --retry 2 "${link}" | zstd -dcq | tar -x -C "${new}") &
+                  pids+=($!)
+                done <<< "${LINKS}"
+                ok=yes
+                for pid in "${pids[@]}"; do wait "${pid}" || ok=no; done
+                # Only a complete copy is used, because Go takes half a module for a whole one.
+                if [ "${ok}" = yes ]; then
+                  for dir in "${new}"/*; do [ -e "/cache/${dir##*/}" ] || mv "${dir}" /cache/; done
+                fi
+                rm -rf "${new}"
+                touch /cache/.filled
+                echo "complete: ${ok}, ${SECONDS} s"
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations:
@@ -86,6 +123,11 @@ runners:
       limits: { cpu: 8, memory: 9Gi }
       requests: { cpu: 2400m, memory: 5000Mi }
     pod:
+      initContainers:
+        # The same with this label's image, so that a machine without backend jobs pulls no other one.
+        - name: fill-cache
+          image: ghcr.io/autobutler-org/quark/ci-frontend:latest
+          <<: *fill-cache
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations:

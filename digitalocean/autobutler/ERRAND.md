@@ -72,6 +72,17 @@ env:
   GOMODCACHE: /cache/go-mod
 ```
 
+A new node's directory is empty, and its first jobs compile everything. The step `fill-cache` can copy what earlier runs
+left behind into it before they start. It reads links to the archives, one per line, from the Secret `cache-links`:
+
+```bash
+kubectl -n errand create secret generic cache-links --from-file=links=links.txt
+```
+
+An archive is a tar file, compressed with `zstd`, that holds directories of `/cache`. Without the Secret, or when a
+download fails, the directory stays empty. Pull requests write to these caches, so their archives must not go to runners
+for releases either.
+
 ## Telemetry
 
 Metrics go to Grafana Cloud over OTLP. The Secret `otlp` holds the token, and is made by hand:
