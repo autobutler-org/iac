@@ -51,10 +51,14 @@ runners:
     pod:
       nodeSelector:
         errand.autobutler.org/quark: "true"
-      tolerations:
+      # A new node's network is up 25 s before DigitalOcean takes its own taint off, the second one here.
+      tolerations: &quark-tolerations
         - key: errand.autobutler.org/quark
           operator: Equal
           value: "true"
+          effect: NoSchedule
+        - key: readiness.k8s.io/DOKSCriticalComponentsReady
+          operator: Exists
           effect: NoSchedule
   # The same without Flutter, which pulls in a fraction of the time.
   - label: x64-quark-backend
@@ -111,11 +115,7 @@ runners:
                 echo "complete: ${ok}, ${SECONDS} s"
       nodeSelector:
         errand.autobutler.org/quark: "true"
-      tolerations:
-        - key: errand.autobutler.org/quark
-          operator: Equal
-          value: "true"
-          effect: NoSchedule
+      tolerations: *quark-tolerations
   # The same without the backend's tools.
   - label: x64-quark-frontend
     arch: amd64
@@ -134,11 +134,7 @@ runners:
           <<: *fill-cache
       nodeSelector:
         errand.autobutler.org/quark: "true"
-      tolerations:
-        - key: errand.autobutler.org/quark
-          operator: Equal
-          value: "true"
-          effect: NoSchedule
+      tolerations: *quark-tolerations
 
 # Jobs reach cluster DNS, the public internet, Larder's pods, and Spaces.
 networkPolicy:
