@@ -18,7 +18,8 @@ This stack manages:
   Storage volume mounted at `/mnt/quark-data`, and a Managed PostgreSQL 17 cluster in the same VPC.
 - `digitalocean/modules/headscale/`: x86_64 Droplet running Headscale, nginx/certbot, and the provisioning service built
   from `provisioning/` (`provisioning-v1.0.0`), with `/var/lib/headscale` and `/etc/letsencrypt` bind-mounted from a
-  persistent Block Storage volume and a static Reserved IP.
+  persistent Block Storage volume and a static Reserved IP. It also runs Quark's iPhone push relay, `cmd/push-relay` from
+  `autobutler-org/quark`, at `quark.push.autobutler.org`.
 - `errand.tf`: a small Kubernetes cluster for the Errand pilot, which ends on 2027-01-31. See [ERRAND.md](ERRAND.md).
 - `larder.tf`: the bucket of a package cache for that cluster's jobs. See [LARDER.md](LARDER.md).
 
@@ -101,6 +102,30 @@ nameservers.
 
 Skipping that copy generates a fresh tailnet database and household key, which forces every enrolled Quark to
 re-enroll.
+
+## iPhone push relay key
+
+The relay signs its calls to Apple with an APNs key, which is put on the Headscale Droplet's volume by hand so that it
+never reaches Terraform or its state. The relay stays off until the key is there.
+
+1. In the Apple Developer portal, create a key with **Apple Push Notifications service** turned on, for team `4NK7MWUA57`.
+   The `.p8` file can be downloaded only once. Note the 10-character key ID.
+2. Copy it over and start the relay, with the key ID in place of `ABCDE12345`:
+
+   ```bash
+   host=quark@quark.ts.autobutler.org
+   dir=/mnt/headscale-data/push-relay
+   ssh "$host" "sudo install -m 0600 /dev/stdin $dir/apns.p8" < AuthKey_ABCDE12345.p8
+   echo APNS_KEY_ID=ABCDE12345 | ssh "$host" "sudo install -m 0600 /dev/stdin $dir/apns.env"
+   ssh "$host" sudo systemctl restart quark-push-relay
+   curl https://quark.push.autobutler.org/healthz
+   ```
+
+To replace the key, do the same with the new one, then revoke the old one in the portal. The key survives a replaced
+Droplet.
+
+The relay's site has no nginx logs, because the relay promises not to log who calls it. Its own log, which names no
+device or address, is in `journalctl -u quark-push-relay`.
 
 ## Automatic `quark.env` configuration for `quark-instance`
 

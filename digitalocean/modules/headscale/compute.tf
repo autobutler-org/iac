@@ -1,10 +1,10 @@
 # Droplet running Headscale, nginx, certbot, and the provisioning service.
 #
 # All persistent state (/var/lib/headscale including db.sqlite, noise_private.key, and
-# provisioning-household.key, plus /etc/letsencrypt) lives on the prevent_destroy Block
+# provisioning-household.key, plus /etc/letsencrypt and the push relay's Apple key) lives on the prevent_destroy Block
 # Storage volume, and the static IP lives on the prevent_destroy Reserved IP. Replacing
-# this Droplet when var.headscale_version or var.provisioning_repo_ref changes therefore
-# preserves the entire tailnet safely.
+# this Droplet when var.headscale_version, var.provisioning_repo_ref or var.push_relay_repo_ref changes
+# therefore preserves the entire tailnet safely.
 #
 # DigitalOcean offers x86_64 Droplets only (no ARM64). The default size is 2 GiB RAM
 # (s-1vcpu-2gb) so compiling the provisioning Go module on the host does not OOM.

@@ -40,6 +40,12 @@ variable "quark_headscale_admin_email" {
   default     = "admin@autobutler.org"
 }
 
+variable "quark_push_relay_domain" {
+  description = "Public FQDN every Quark sends its iPhone wake pings to (DefaultRelayURL in quark's internal/push)."
+  type        = string
+  default     = "quark.push.autobutler.org"
+}
+
 variable "quark_instance_version_url" {
   description = "Raw HTTPS URL of the pinned QUARK_VERSION file polled by quark-update.timer on the Droplet."
   type        = string

@@ -18,8 +18,9 @@ resource "digitalocean_reserved_ip_assignment" "this" {
 }
 
 # Inbound rules mirror modules/headscale/network.tf: SSH, HTTP (certbot HTTP-01),
-# HTTPS (headscale + /provision), and UDP 3478 (STUN). Headscale gRPC (50443) and
-# provisioning (8081) bind loopback only and stay closed. Outbound is declared
+# HTTPS (headscale, /provision and the push relay), and UDP 3478 (STUN). Headscale gRPC
+# (50443) and provisioning (8081) bind loopback only and stay closed. The push relay (8082)
+# listens on every interface, so this firewall is what keeps it behind nginx. Outbound is declared
 # explicitly because DigitalOcean Cloud Firewalls are default-deny egress.
 resource "digitalocean_firewall" "this" {
   name        = "${local.name}-fw"
