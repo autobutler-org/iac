@@ -90,10 +90,12 @@ runners:
                 if [ -z "${LINKS}" ] || [ -e /cache/.filled ]; then exit 0; fi
                 new=/cache/.fill
                 mkdir -p "${new}"
+                # Jobs wait for this, so a bucket that does not answer costs seconds instead of minutes.
+                get=(curl -fsS --connect-timeout 5 --max-time 90 --retry 2 --retry-max-time 60)
                 pids=()
                 while read -r link; do
                   [ -n "${link}" ] || continue
-                  (set -o pipefail; curl -fsS --retry 2 "${link}" | zstd -dcq | tar -x -C "${new}") &
+                  (set -o pipefail; "${get[@]}" "${link}" | zstd -dcq | tar -x -C "${new}") &
                   pids+=($!)
                 done <<< "${LINKS}"
                 ok=yes
@@ -136,9 +138,15 @@ runners:
           value: "true"
           effect: NoSchedule
 
-# Jobs reach cluster DNS, the public internet, and Larder's pods.
+# Jobs reach cluster DNS, the public internet, Larder's pods, and Spaces.
 networkPolicy:
   egress:
+    # DigitalOcean's DNS puts the Spaces buckets of this region on the second-to-last address of the
+    # VPC, and the chart blocks private addresses.
+    - to:
+        - ipBlock: { cidr: 10.100.255.254/32 }
+      ports:
+        - { protocol: TCP, port: 443 }
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: larder } }
           podSelector: { matchLabels: { app.kubernetes.io/name: larder } }
