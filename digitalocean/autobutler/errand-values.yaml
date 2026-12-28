@@ -94,8 +94,9 @@ runners:
                 if [ -z "${LINKS}" ] || [ -e /cache/.filled ]; then exit 0; fi
                 new=/cache/.fill
                 mkdir -p "${new}"
-                # Jobs wait for this, so a bucket that does not answer costs seconds instead of minutes.
-                get=(curl -fsS --connect-timeout 3 --max-time 90 --retry 5 --retry-delay 1)
+                # Pods on a new machine reach the bucket's private address about 95 s after the machine joined
+                # the cluster. Jobs wait for this, and a bucket that does not answer at all costs them 80 s.
+                get=(curl -fsS --connect-timeout 3 --max-time 90 --retry 20 --retry-delay 1)
                 pids=()
                 while read -r link; do
                   [ -n "${link}" ] || continue
@@ -113,6 +114,13 @@ runners:
                 rm -rf "${new}"
                 touch /cache/.filled
                 echo "complete: ${ok}, ${SECONDS} s"
+      # Quark's backend jobs use the most CPU. Without this, a machine often got three of them while
+      # another had none.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-backend } }
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
@@ -132,6 +140,11 @@ runners:
         - name: fill-cache
           image: ghcr.io/autobutler-org/quark/ci-frontend:latest
           <<: *fill-cache
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-frontend } }
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
