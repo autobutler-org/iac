@@ -152,8 +152,8 @@ runners:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
   # A trial, for errand's load tests: requests that follow the CPU time of the jobs. A frontend job needs
-  # 550 s of it on average, a backend job 340 s, and three others 20 to 120 s. One of the first two kinds
-  # each fits on a machine, with a small one next to them.
+  # 550 s of it on average, a backend job 340 s, and three others 20 to 120 s. The machine's own pods leave
+  # 7,428m of CPU for jobs, which is just enough for one job of each kind.
   - label: x64-quark-trial-frontend
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-frontend:latest
@@ -161,7 +161,7 @@ runners:
     maxRunners: 15
     resources:
       limits: { cpu: 8, memory: 9Gi }
-      requests: { cpu: 4400m, memory: 5000Mi }
+      requests: { cpu: 4200m, memory: 5000Mi }
     pod: { <<: *frontend-pod, topologySpreadConstraints: [] }
   - label: x64-quark-trial-backend
     arch: amd64
@@ -170,7 +170,7 @@ runners:
     maxRunners: 30
     resources:
       limits: { cpu: 8, memory: 7Gi }
-      requests: { cpu: 3, memory: 2800Mi }
+      requests: { cpu: 2800m, memory: 2800Mi }
     pod:
       <<: *backend-pod
       topologySpreadConstraints:
