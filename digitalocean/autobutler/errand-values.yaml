@@ -33,14 +33,16 @@ runners:
           operator: Equal
           value: "true"
           effect: NoSchedule
-  # Quark's CI, with Go, Flutter and the rest already in the image. The three quark labels
+  # Quark's CI, with Go, Flutter and the rest already in the image. The four quark labels
   # share the quark pool in errand.tf, and jobs that do not fit wait for a node. One full job fills a
-  # node. With two of the others on it, a node's CPUs were idle 41 to 84% of the time, so it takes
-  # three, and at most two of them frontend jobs.
+  # node. The other requests follow the CPU time of the jobs: a frontend job needs 500 s of it on average,
+  # a backend job 340 s, and a small one 40 to 100 s. The node's own pods leave 7,428m of CPU, just enough
+  # for one of each. On the same eight nodes a run took 5.0 minutes that way, and 5.5 to 5.9 when a node
+  # took any three jobs (round 28 in errand's docs/benchmarks.md).
   - label: x64-quark-full
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-full:latest
-    # A directory of the node at /cache, for tools that share a cache safely, such as Go. The three
+    # A directory of the node at /cache, for tools that share a cache safely, such as Go. The four
     # quark labels use the same one. Pull requests can write to it, so nothing may trust it.
     cache: &cache { repository: autobutler-org/quark, trust: untrusted }
     maxRunners: 15
@@ -67,12 +69,12 @@ runners:
     cache: *cache
     # A new node pulls this image and fills its cache while it is still closed to jobs.
     prepare: true
-    maxRunners: 45
+    maxRunners: 30
     # Two of these and the node's own daemons used 3.3 to 5.0 GiB. A job may use every CPU its
     # neighbors leave idle.
     resources:
       limits: { cpu: 8, memory: 7Gi }
-      requests: { cpu: 2400m, memory: 2800Mi }
+      requests: { cpu: 2600m, memory: 2800Mi }
     pod: &backend-pod
       initContainers:
         - name: fill-cache
@@ -133,66 +135,36 @@ runners:
     cache: *cache
     prepare: true
     # One of these and the node's own daemons used 5.4 GiB.
-    maxRunners: 30
+    maxRunners: 15
     resources:
       limits: { cpu: 8, memory: 9Gi }
-      requests: { cpu: 2400m, memory: 5000Mi }
-    pod: &frontend-pod
+      requests: { cpu: 4000m, memory: 5000Mi }
+    pod:
       initContainers:
         # The same with this label's image, so that a machine without backend jobs pulls no other one.
         - name: fill-cache
           image: ghcr.io/autobutler-org/quark/ci-frontend:latest
           <<: *fill-cache
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-frontend } }
       nodeSelector:
         errand.autobutler.org/quark: "true"
       tolerations: *quark-tolerations
-  # A trial, for errand's load tests: requests that follow the CPU time of the jobs. A frontend job needs
-  # 550 s of it on average, a backend job 340 s, and three others 20 to 120 s. The machine's own pods leave
-  # 7,428m of CPU for jobs, which is just enough for one job of each kind.
-  - label: x64-quark-trial-frontend
-    arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-frontend:latest
-    cache: *cache
-    maxRunners: 15
-    resources:
-      limits: { cpu: 8, memory: 9Gi }
-      requests: { cpu: 4200m, memory: 5000Mi }
-    pod: { <<: *frontend-pod, topologySpreadConstraints: [] }
-  - label: x64-quark-trial-backend
+  # The backend's image for jobs that mostly wait. With 400m the multi-instance tests took 190 s, and
+  # with 2,400m 140 s.
+  - label: x64-quark-small
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-backend:latest
     cache: *cache
     maxRunners: 30
     resources:
       limits: { cpu: 8, memory: 7Gi }
-      requests: { cpu: 2800m, memory: 2800Mi }
+      requests: { cpu: 800m, memory: 1500Mi }
     pod:
       <<: *backend-pod
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
-          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-trial-backend } }
-  - label: x64-quark-trial-small
-    arch: amd64
-    image: ghcr.io/autobutler-org/quark/ci-backend:latest
-    cache: *cache
-    maxRunners: 30
-    resources:
-      limits: { cpu: 8, memory: 7Gi }
-      requests: { cpu: 400m, memory: 1500Mi }
-    pod:
-      <<: *backend-pod
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-trial-small } }
+          labelSelector: { matchLabels: { actions.github.com/scale-set-name: errand-x64-quark-small } }
 
 # Jobs reach cluster DNS, the public internet, Larder's pods, and Spaces.
 networkPolicy:
