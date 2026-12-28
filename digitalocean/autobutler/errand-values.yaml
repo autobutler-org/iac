@@ -65,6 +65,8 @@ runners:
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-backend:latest
     cache: *cache
+    # A new node pulls this image and fills its cache while it is still closed to jobs.
+    prepare: true
     maxRunners: 45
     # Two of these and the node's own daemons used 3.3 to 5.0 GiB. A job may use every CPU its
     # neighbors leave idle.
@@ -77,7 +79,8 @@ runners:
           image: ghcr.io/autobutler-org/quark/ci-backend:latest
           # Fills /cache on a new machine, before its first job starts, with archives of what earlier
           # runs left behind. The Secret holds one link per line. Without it, or when a download fails,
-          # jobs start with an empty cache. The machine's other jobs wait for the lock.
+          # jobs start with an empty cache. The pod that prepares the machine does this first, and jobs
+          # wait for the lock.
           <<: &fill-cache
             env:
               - name: LINKS
@@ -94,8 +97,8 @@ runners:
                 if [ -z "${LINKS}" ] || [ -e /cache/.filled ]; then exit 0; fi
                 new=/cache/.fill
                 mkdir -p "${new}"
-                # Pods on a new machine reach the bucket's private address about 95 s after the machine joined
-                # the cluster. Jobs wait for this, and a bucket that does not answer at all costs them 80 s.
+                # The bucket answers 5 to 7 s after a machine joined, and jobs only after 85 s. A bucket that
+                # does not answer at all costs them 80 s.
                 get=(curl -fsS --connect-timeout 3 --max-time 90 --retry 20 --retry-delay 1)
                 pids=()
                 while read -r link; do
@@ -129,6 +132,7 @@ runners:
     arch: amd64
     image: ghcr.io/autobutler-org/quark/ci-frontend:latest
     cache: *cache
+    prepare: true
     # One of these and the node's own daemons used 5.4 GiB.
     maxRunners: 30
     resources:
