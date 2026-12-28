@@ -87,6 +87,7 @@ secrets: {greeting: {}}
 ```
 
 ```bash
+export FOB_PROJECT=smoke
 kubectl -n fob create token default --audience https://fob.fob.svc > token
 fob login --issuer cluster --role smoke-test --token-file token
 fob shape apply
