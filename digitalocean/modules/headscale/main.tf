@@ -1,6 +1,6 @@
 # A headscale control server on a DigitalOcean Droplet: nginx terminating TLS in front of
 # headscale on loopback, plus the provisioning service built from provisioning/ in this
-# repository.
+# repository and Quark's iPhone push relay built from a quark tag.
 #
 # All persistent state (/var/lib/headscale and /etc/letsencrypt) lives on a separate
 # prevent_destroy Block Storage volume, and the public IP is a prevent_destroy Reserved IP.
@@ -35,5 +35,7 @@ locals {
     service_name         = var.provisioning_service_name
     source_dir           = var.provisioning_source_dir
     config_dir           = var.provisioning_config_dir
+    push_domain          = var.push_relay_domain
+    push_repo_ref        = var.push_relay_repo_ref
   })
 }

@@ -13,6 +13,11 @@ module "quark_headscale" {
   # Tag in this repository; provisioning/ moved here from quark's cmd/provisioning/.
   provisioning_repo_ref = "provisioning-v1.0.0"
 
+  # cmd/push-relay in autobutler-org/quark. Move the tag only when the relay itself changes,
+  # because a new value replaces the Droplet.
+  push_relay_domain   = var.quark_push_relay_domain
+  push_relay_repo_ref = "v0.75.0"
+
   dns_zone_name = digitalocean_domain.autobutler.name
   tags          = local.tags
 }

@@ -119,6 +119,16 @@ variable "provisioning_config_dir" {
   default     = "/etc/quark"
 }
 
+variable "push_relay_domain" {
+  description = "Public FQDN of Quark's iPhone push relay, e.g. quark.push.autobutler.org."
+  type        = string
+}
+
+variable "push_relay_repo_ref" {
+  description = "Tag of autobutler-org/quark to build cmd/push-relay from."
+  type        = string
+}
+
 variable "dns_zone_name" {
   description = "DigitalOcean DNS domain to create the headscale A record in. Leave null to manage DNS externally."
   type        = string

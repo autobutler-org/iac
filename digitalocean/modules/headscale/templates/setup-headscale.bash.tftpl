@@ -292,4 +292,101 @@ systemctl daemon-reload
 systemctl enable ${service_name}
 systemctl restart ${service_name}
 
+# -- 10. iPhone push relay -------------------------------------------------
+# cmd/push-relay from autobutler-org/quark. Last on purpose: if any of it fails, Headscale
+# and provisioning are already running.
+PUSH_DOMAIN="${push_domain}"
+PUSH_KEY_DIR="$${MOUNT_PATH}/push-relay"
+install -d -m 0700 "$${PUSH_KEY_DIR}"
+
+# The quark module may name a newer Go than the one installed above; go fetches it itself.
+rm -rf /opt/quark-push-src
+retry git clone --depth 1 --branch ${push_repo_ref} https://github.com/autobutler-org/quark.git /opt/quark-push-src
+cd /opt/quark-push-src
+CGO_ENABLED=0 GOTOOLCHAIN=auto GOPATH=/root/go GOMODCACHE=/root/go/pkg/mod GOCACHE=/root/go/cache \
+  /usr/local/go/bin/go build -o /usr/local/bin/quark-push-relay ./cmd/push-relay
+cd /
+rm -rf /opt/quark-push-src
+
+# The Apple key is put on the volume by hand (digitalocean/autobutler/README.md). Without it
+# systemd skips the unit instead of failing it. LoadCredential lets the unprivileged service
+# read a key only root can.
+cat > /etc/systemd/system/quark-push-relay.service <<EOF
+[Unit]
+Description=Quark iPhone push relay
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=$${PUSH_KEY_DIR}
+ConditionPathExists=$${PUSH_KEY_DIR}/apns.p8
+ConditionPathExists=$${PUSH_KEY_DIR}/apns.env
+
+[Service]
+DynamicUser=yes
+LoadCredential=apns.p8:$${PUSH_KEY_DIR}/apns.p8
+Environment=APNS_KEY_PATH=%d/apns.p8
+Environment=APNS_TEAM_ID=4NK7MWUA57
+Environment=PORT=8082
+Environment=TRUST_PROXY_HEADERS=true
+EnvironmentFile=$${PUSH_KEY_DIR}/apns.env
+ExecStart=/usr/local/bin/quark-push-relay
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# The relay promises not to log who calls it, so this site logs nothing. It limits calls by
+# the first address in X-Forwarded-For, so that header is replaced here, never appended to.
+cat > /etc/nginx/sites-available/push-relay <<EOF
+server {
+    listen 80;
+    server_name $${PUSH_DOMAIN};
+    access_log off;
+    error_log /dev/null;
+    client_max_body_size 1k;
+    location / {
+        proxy_pass http://127.0.0.1:8082;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+    }
+}
+EOF
+ln -sf /etc/nginx/sites-available/push-relay /etc/nginx/sites-enabled/push-relay
+nginx -t
+systemctl reload nginx
+
+PUSH_CERTBOT_CMD="certbot --nginx -d $${PUSH_DOMAIN} --non-interactive --agree-tos -m $${ADMIN_EMAIL} --redirect"
+cat > /etc/systemd/system/push-relay-certbot.service <<EOF
+[Unit]
+Description=Obtain the TLS certificate for $${PUSH_DOMAIN} once its DNS resolves
+ConditionPathExists=!/etc/letsencrypt/live/$${PUSH_DOMAIN}/fullchain.pem
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/$${PUSH_CERTBOT_CMD}
+EOF
+# Ten minutes apart from headscale-certbot.timer, because certbot allows one run at a time.
+cat > /etc/systemd/system/push-relay-certbot.timer <<'EOF'
+[Unit]
+Description=Retry the push relay TLS certificate until one exists
+
+[Timer]
+OnCalendar=*:10/20
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now push-relay-certbot.timer
+$${PUSH_CERTBOT_CMD} \
+  && log "Push relay TLS certificate issued." \
+  || log "WARNING: certbot failed for $${PUSH_DOMAIN}. push-relay-certbot.timer retries every 20 minutes; see: journalctl -u push-relay-certbot"
+systemctl enable quark-push-relay
+systemctl restart quark-push-relay
+[ -f "$${PUSH_KEY_DIR}/apns.p8" ] || log "The push relay is installed and stays off until its Apple key is in $${PUSH_KEY_DIR}."
+
 log "Setup complete. Public IP: $(curl -s ifconfig.me || true)"
