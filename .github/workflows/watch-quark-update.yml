@@ -1,0 +1,40 @@
+# Sends requests to the hosted Quark while it updates itself to a newly merged version, and
+# fails if any request fails or the version never goes live. It changes nothing: the Droplet
+# polls quark.version on its own (see digitalocean/autobutler/README.md).
+name: Watch Quark update
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - digitalocean/autobutler/quark.version
+defaults:
+  run:
+    shell: bash
+permissions:
+  contents: read
+concurrency:
+  # A newer version makes the older one's watch pointless.
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Watch the update
+        run: |
+          version="$(sed -n 's/^QUARK_VERSION=//p' digitalocean/autobutler/quark.version)"
+          # Eight at once, so a gap of a fraction of a second is seen too.
+          pids=()
+          for _ in {1..8}; do
+            bash digitalocean/modules/quark-instance/tests/watch-live-update.bash \
+              https://quark.cloud.autobutler.org "$version" &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          exit "$status"

@@ -153,6 +153,10 @@ version bump does **not** replace the Droplet:
 - `/mnt/quark-data/config/live-slot` records which slot is live, and `quark-<port>.version` beside it the version of each
   slot. The updater makes systemd match them on every run, and at boot.
 
+The [Watch Quark update](../../.github/workflows/watch-quark-update.yml) workflow runs on every version bump. It sends
+requests to the public hostname until the new version is live, and fails if any request fails or the version never
+arrives.
+
 To see what happened, run `journalctl -u quark-update` on the Droplet, or `journalctl -u quark@8080` for one slot.
 
 Limits:

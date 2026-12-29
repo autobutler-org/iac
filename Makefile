@@ -318,6 +318,7 @@ check/go: want-go want-gofmt ## Format-check, vet, build and test the provisioni
 check/quark-update: ## Test the script that updates the hosted Quark
 	echo "[$@] $(DO_DIR)/../modules/quark-instance"
 	bash digitalocean/modules/quark-instance/tests/quark-update-test.bash
+	bash digitalocean/modules/quark-instance/tests/watch-live-update-test.bash
 
 fix: fix/format fix/lint fix/markdown ## Fix what can be fixed automatically
 
