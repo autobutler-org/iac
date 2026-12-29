@@ -11,7 +11,6 @@ readonly ADMIN_USER="${admin_username}"
 readonly VOLUME_DEV="/dev/disk/by-id/scsi-0DO_Volume_${volume_name}"
 readonly MOUNT_PATH="${data_mount_path}"
 readonly ENV_FILE="${env_file_path}"
-readonly VERSION_FILE="${version_file_path}"
 readonly QUARK_VERSION_URL="${quark_version_url}"
 readonly QUARK_UPDATE_INTERVAL="${quark_update_interval}"
 readonly DB_BACKEND="${database_backend}"
@@ -71,110 +70,55 @@ ENVEOF
   set -x
 fi
 
-# -- 4. In-place updater script --------------------------------------------
-cat > /usr/local/sbin/quark-update <<UPDATER_CONF
-#!/bin/bash
-set -euo pipefail
-readonly MOUNT_PATH="$${MOUNT_PATH}"
-readonly VERSION_FILE="$${VERSION_FILE}"
-readonly QUARK_VERSION_URL="$${QUARK_VERSION_URL}"
-UPDATER_CONF
+# -- 4. Updater ------------------------------------------------------------
+# files/quark-update.bash, installed as is. Its settings come from the file beside it.
+cat > /etc/quark-update.conf <<CONF
+MOUNT_PATH="$${MOUNT_PATH}"
+QUARK_VERSION_URL="$${QUARK_VERSION_URL}"
+DB_BACKEND="$${DB_BACKEND}"
+CONF
 
-cat >> /usr/local/sbin/quark-update <<'UPDATER'
-exec 9>/run/quark-update.lock
-flock -n 9 || exit 0
-
-log() { echo "[quark-update] $*"; }
-
-write_version() {
-  local ver="$1"
-  local tmp
-  tmp="$(mktemp "$${VERSION_FILE}.XXXXXX")"
-  printf 'QUARK_VERSION=%s\n' "$${ver}" > "$${tmp}"
-  chown root:root "$${tmp}"
-  chmod 0644 "$${tmp}"
-  mv -f "$${tmp}" "$${VERSION_FILE}"
-}
-
-wait_healthy() {
-  local i
-  for i in $(seq 1 15); do
-    if curl -fsS -m 2 http://127.0.0.1:8080/api/v0/auth/status >/dev/null 2>&1; then
-      return 0
-    fi
-    sleep 2
-  done
-  return 1
-}
-
-RAW="$(curl -fsSL --retry 3 --retry-delay 2 --max-time 15 -H "Cache-Control: no-cache" "$${QUARK_VERSION_URL}")"
-TARGET_VERSION="$(printf '%s\n' "$${RAW}" | sed -n 's/^QUARK_VERSION=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | head -n 1)"
-if [ -z "$${TARGET_VERSION}" ]; then
-  echo "[quark-update] ERROR: could not parse semver QUARK_VERSION from $${QUARK_VERSION_URL}" >&2
-  exit 1
-fi
-
-CURRENT_VERSION=""
-if [ -f "$${VERSION_FILE}" ]; then
-  CURRENT_VERSION="$(sed -n 's/^QUARK_VERSION=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' "$${VERSION_FILE}" | head -n 1)"
-fi
-
-if [ "$${CURRENT_VERSION}" = "$${TARGET_VERSION}" ] && systemctl is-active --quiet quark.service; then
-  exit 0
-fi
-
-TARGET_IMAGE="ghcr.io/autobutler-org/quark:$${TARGET_VERSION}"
-log "Pulling $${TARGET_IMAGE} (current: $${CURRENT_VERSION:-none})..."
-docker pull -q "$${TARGET_IMAGE}"
-
-QUARK_UID="$(docker run --rm --entrypoint id "$${TARGET_IMAGE}" -u)"
-QUARK_GID="$(docker run --rm --entrypoint id "$${TARGET_IMAGE}" -g)"
-install -d -m 0750 -o "$${QUARK_UID}" -g "$${QUARK_GID}" "$${MOUNT_PATH}/quark"
-if [ "$(stat -c '%u:%g' "$${MOUNT_PATH}/quark")" != "$${QUARK_UID}:$${QUARK_GID}" ]; then
-  chown -R "$${QUARK_UID}:$${QUARK_GID}" "$${MOUNT_PATH}/quark"
-fi
-
-write_version "$${TARGET_VERSION}"
-systemctl restart quark.service
-
-if wait_healthy; then
-  log "Healthy on Quark $${TARGET_VERSION}."
-  while IFS= read -r img; do
-    if [ -n "$${img}" ] && [ "$${img}" != "$${TARGET_IMAGE}" ] && { [ -z "$${CURRENT_VERSION}" ] || [ "$${img}" != "ghcr.io/autobutler-org/quark:$${CURRENT_VERSION}" ]; }; then
-      docker rmi "$${img}" >/dev/null 2>&1 || true
-    fi
-  done < <(docker images --format '{{.Repository}}:{{.Tag}}' ghcr.io/autobutler-org/quark)
-  exit 0
-fi
-
-echo "[quark-update] ERROR: Quark $${TARGET_VERSION} failed health check." >&2
-if [ -n "$${CURRENT_VERSION}" ] && [ "$${CURRENT_VERSION}" != "$${TARGET_VERSION}" ]; then
-  log "Rolling back to $${CURRENT_VERSION}..."
-  write_version "$${CURRENT_VERSION}"
-  systemctl restart quark.service
-  wait_healthy || true
-fi
-exit 1
+cat > /usr/local/sbin/quark-update <<'UPDATER'
+${quark_update_script}
 UPDATER
 
 chown root:root /usr/local/sbin/quark-update
 chmod 0755 /usr/local/sbin/quark-update
 
 # -- 5. systemd units ------------------------------------------------------
+# "first" keeps every request on one slot while both are up, so a browser never mixes the
+# web app of two versions. lb_try_duration holds requests while no slot is ready, instead of
+# failing them. Quark fails its readiness check for 1 second before it stops accepting
+# requests, so the interval times health_fails has to stay well below that.
+install -d -m 0755 /etc/caddy
+cat > /etc/caddy/Caddyfile <<CADDYFILE
+$${HOSTNAME_FQDN} {
+	reverse_proxy 127.0.0.1:8080 127.0.0.1:8081 {
+		lb_policy first
+		lb_try_duration 30s
+		health_uri /api/v1/health/ready
+		health_interval 250ms
+		health_timeout 5s
+		health_fails 2
+	}
+}
+CADDYFILE
+
 cat > /etc/systemd/system/caddy.service <<UNIT
 [Unit]
 Description=Caddy TLS reverse proxy for Quark
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+RequiresMountsFor=$${MOUNT_PATH}
 
 [Service]
 Type=simple
 ExecStartPre=-/usr/bin/docker rm -f caddy
 ExecStart=/usr/bin/docker run --rm --name caddy --network host \\
   -v $${MOUNT_PATH}/caddy:/data \\
-  ghcr.io/autobutler-org/caddy:2 \\
-  caddy reverse-proxy --from $${HOSTNAME_FQDN} --to localhost:8080
+  -v /etc/caddy:/etc/caddy:ro \\
+  ghcr.io/autobutler-org/caddy:2
 ExecStop=/usr/bin/docker stop caddy
 Restart=always
 RestartSec=5
@@ -183,63 +127,45 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 
+# Two slots, quark@8080 and quark@8081, that overlap only during an update. quark-update
+# decides which one runs and starts it at boot, so neither is enabled here.
+# - Only PostgreSQL allows two servers at once, so only it gets multi-instance mode.
+# - The memory limit keeps one slot from starving the other. Quark sizes its heap from the
+#   host's memory, not the container's, so GOMEMLIMIT sets it to 60% of the limit.
+# - Quark takes up to 20 seconds to finish open requests, and docker stop kills after 10.
+QUARK_ARGS=""
 if [ "$${DB_BACKEND}" = "postgres" ]; then
-  cat > /etc/systemd/system/quark.service <<UNIT
-[Unit]
-Description=Quark server
-After=network-online.target docker.service
-Wants=network-online.target
-Requires=docker.service
-
-[Service]
-Type=simple
-EnvironmentFile=$${VERSION_FILE}
-ExecStartPre=/bin/sh -c 'test -s $${ENV_FILE} || { echo "Missing $${ENV_FILE}" >&2; exit 1; }'
-ExecStartPre=/bin/sh -c 'test -s $${VERSION_FILE} || { echo "Missing $${VERSION_FILE}" >&2; exit 1; }'
-ExecStartPre=-/usr/bin/docker rm -f quark
-ExecStart=/usr/bin/docker run --rm --name quark --network host \\
-  -e QUARK_DB_BACKEND=postgres \\
-  --env-file $${ENV_FILE} \\
-  -v $${MOUNT_PATH}/quark:/var/lib/quark \\
-  ghcr.io/autobutler-org/quark:\$${QUARK_VERSION}
-ExecStop=/usr/bin/docker stop quark
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-else
-  cat > /etc/systemd/system/quark.service <<UNIT
-[Unit]
-Description=Quark server
-After=network-online.target docker.service
-Wants=network-online.target
-Requires=docker.service
-
-[Service]
-Type=simple
-EnvironmentFile=$${VERSION_FILE}
-ExecStartPre=/bin/sh -c 'test -s $${VERSION_FILE} || { echo "Missing $${VERSION_FILE}" >&2; exit 1; }'
-ExecStartPre=-/usr/bin/docker rm -f quark
-ExecStart=/usr/bin/docker run --rm --name quark --network host \\
-  -v $${MOUNT_PATH}/quark:/var/lib/quark \\
-  ghcr.io/autobutler-org/quark:\$${QUARK_VERSION}
-ExecStop=/usr/bin/docker stop quark
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-UNIT
+  QUARK_ARGS="-e QUARK_DB_BACKEND=postgres --env-file $${ENV_FILE} -e QUARK_MULTI_INSTANCE=true -e QUARK_INSTANCE_ID=slot-%i -e QUARK_STATE_DIR=/var/lib/quark/slot-%i"
 fi
+
+cat > /etc/systemd/system/quark@.service <<UNIT
+[Unit]
+Description=Quark server on port %i
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+RequiresMountsFor=$${MOUNT_PATH}
+
+[Service]
+Type=simple
+EnvironmentFile=$${MOUNT_PATH}/config/quark-%i.version
+ExecStartPre=-/usr/bin/docker rm -f quark-%i
+ExecStart=/usr/bin/docker run --rm --name quark-%i --network host --memory 1400m \\
+  -e PORT=%i -e GOMEMLIMIT=840MiB $${QUARK_ARGS} \\
+  -v $${MOUNT_PATH}/quark:/var/lib/quark \\
+  ghcr.io/autobutler-org/quark:\$${QUARK_VERSION}
+ExecStop=/usr/bin/docker stop -t 30 quark-%i
+Restart=always
+RestartSec=10
+UNIT
 
 cat > /etc/systemd/system/quark-update.service <<UNIT
 [Unit]
-Description=Check for pinned Quark release tag and update container in place
+Description=Run Quark on the pinned release tag
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+RequiresMountsFor=$${MOUNT_PATH}
 
 [Service]
 Type=oneshot
@@ -251,7 +177,7 @@ cat > /etc/systemd/system/quark-update.timer <<UNIT
 Description=Poll pinned Quark release tag for in-place container updates
 
 [Timer]
-OnBootSec=1min
+OnBootSec=1s
 OnUnitActiveSec=$${QUARK_UPDATE_INTERVAL}
 RandomizedDelaySec=10s
 
@@ -261,8 +187,9 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now caddy.service
-systemctl enable quark.service
-/usr/local/sbin/quark-update
-systemctl enable --now quark-update.timer
+systemctl enable quark-update.timer
+# The timer tries again, so a failed first run must not stop the setup.
+/usr/local/sbin/quark-update || log "First quark-update run failed. The timer will retry."
+systemctl start quark-update.timer
 
 log "Quark instance setup complete for https://$${HOSTNAME_FQDN}"
