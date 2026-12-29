@@ -16,9 +16,9 @@ variable "vpc_ip_range" {
 }
 
 variable "droplet_size" {
-  description = "DigitalOcean Droplet size slug (x86_64 only)."
+  description = "DigitalOcean Droplet size slug (x86_64 only). 2 GiB holds the two Quark versions that overlap during an update. AMD because nyc3 stopped offering s-1vcpu-2gb."
   type        = string
-  default     = "s-1vcpu-2gb"
+  default     = "s-1vcpu-2gb-amd"
 }
 
 variable "admin_username" {

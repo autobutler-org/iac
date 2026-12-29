@@ -267,7 +267,7 @@ bootstrap/do: do-spaces-auth ## Create the private DigitalOcean Spaces state bac
 
 ##@ Checks
 
-check: check/format check/lint check/markdown check/bicep check/validate check/go ## Everything CI checks, in one target
+check: check/format check/lint check/markdown check/bicep check/validate check/go check/quark-update ## Everything CI checks, in one target
 
 check/format: want-terraform ## Fail if any HCL is unformatted
 	echo "[$@] azure/ digitalocean/ modules/"
@@ -314,6 +314,10 @@ check/go: want-go want-gofmt ## Format-check, vet, build and test the provisioni
 	go -C provisioning vet ./...
 	go -C provisioning build -o /dev/null ./...
 	go -C provisioning test ./...
+
+check/quark-update: ## Test the script that updates the hosted Quark
+	echo "[$@] $(DO_DIR)/../modules/quark-instance"
+	bash digitalocean/modules/quark-instance/tests/quark-update-test.bash
 
 fix: fix/format fix/lint fix/markdown ## Fix what can be fixed automatically
 

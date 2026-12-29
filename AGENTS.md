@@ -199,7 +199,7 @@ Change it there, not here. Renovate's runs, logs and job status are on the
   stops seeing the version.
 - A rule that auto-merges quark image bumps as soon as a tag is published, outside the
   daily 4am window. On DigitalOcean, `quark-update.timer` polls `digitalocean/autobutler/quark.version` on `main` and
-  restarts `quark.service` in place (no Droplet replacement). This needs "Allow auto-merge" on in the repo settings,
+  starts the new version beside the old one (no Droplet replacement). This needs "Allow auto-merge" on in the repo settings,
   and the required checks on `main` passing. Required reviewers on the `production` environment would hold every one
   of those applies for approval. Nothing else auto-merges.
 

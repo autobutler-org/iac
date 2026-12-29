@@ -104,6 +104,17 @@ jobs:
         run: |
           make check/go
 
+  check-quark-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Stand-ins replace Docker, systemd and the network, so this needs only bash.
+      - name: Test the hosted Quark updater
+        run: |
+          make check/quark-update
+
   check-bicep:
     runs-on: ubuntu-latest
     steps:

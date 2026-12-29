@@ -138,17 +138,35 @@ Interpolating the sensitive cluster password into `templatefile()` marks `digita
 Because `quark.env` lives on the `prevent_destroy` Block Storage volume, subsequent cloud-init or infra changes replace
 the Droplet and rewrite `quark.env` from Terraform without losing `/var/lib/quark` or Caddy's ACME certificates.
 
-## In-place Quark updates (zero-secret host timer)
+## Quark updates without failed requests
 
 `digitalocean/autobutler/quark.version` holds the pinned `QUARK_VERSION=<semver>` tag tracked by Renovate. Merging a
 version bump does **not** replace the Droplet:
 
-- A `quark-update.timer` unit on the Droplet polls `quark_instance_version_url` every minute (no GitHub Actions SSH
-  secret required).
-- `/usr/local/sbin/quark-update` pulls the new image while the old container keeps serving, ensures
-  `/mnt/quark-data/quark` ownership matches the image's runtime `UID:GID`, writes `/mnt/quark-data/config/quark.version`,
-  restarts `quark.service`, checks `http://127.0.0.1:8080/api/v0/auth/status`, prunes older Quark images on success, and
-  rolls back automatically on failure.
+- `quark-update.timer` polls `quark_instance_version_url` every minute (no GitHub Actions SSH secret required).
+- Quark runs in one of two slots, `quark@8080` and `quark@8081`. `/usr/local/sbin/quark-update` pulls the new image,
+  starts it in the idle slot, waits up to 5 minutes for `/api/v1/health/ready`, and then stops the old slot. Both slots
+  use the same database and files, in Quark's multi-instance mode.
+- Caddy checks both slots four times a second and sends requests to a ready one, so an update fails no requests.
+- A version that never becomes ready is stopped, and the old one keeps serving. The same version is tried again after an
+  hour, or at once after `sudo rm /mnt/quark-data/config/failed-version`.
+- `/mnt/quark-data/config/live-slot` records which slot is live, and `quark-<port>.version` beside it the version of each
+  slot. The updater makes systemd match them on every run, and at boot.
+
+To see what happened, run `journalctl -u quark-update` on the Droplet, or `journalctl -u quark@8080` for one slot.
+
+Limits:
+
+- Quark promises only that one release can run on the database of the next. If the pin jumps over releases, the old
+  version may show errors for the seconds between the new one's migration and the switch. The timer normally takes every
+  release, so this matters only when the Droplet was off or the pin was held back.
+- With `database_backend = "sqlite"` the old slot stops first, because SQLite allows one server. Caddy holds requests for
+  up to 30 seconds meanwhile.
+- Multi-instance mode turns off Quark's remote access, USB storage, host controls and casting. A Droplet uses none of
+  them.
+- Changing the setup script or `files/quark-update.bash` replaces the Droplet, which is an outage.
+
+`make check/quark-update` tests the updater without Docker or a Droplet.
 
 ## Differences from Azure
 
