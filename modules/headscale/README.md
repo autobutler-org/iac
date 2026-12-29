@@ -49,26 +49,27 @@ headscale loads `/etc/headscale/policy.hujson`, which the setup script writes as
 ```json
 {
   "grants": [
-    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80"] }
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80", "tcp:443"] }
   ]
 }
 ```
 
 A headscale user is a household: one per Quark, with the owner's phones enrolled under the
 same user (autobutler-org/quark#2320). The grant lets every node reach the other nodes of its
-own user on `tcp:80`, Quark's HTTP port, and nothing else. Households cannot see each other,
-and adding a household or a device never edits the policy or reloads headscale.
+own user on Quark's web ports, `tcp:443` since v0.75.0 and `tcp:80` for older ones, and nothing
+else. Households cannot see each other, and adding a household or a device never edits the
+policy or reloads headscale.
 
 - **Needs headscale 0.29.2 or later.** Grants arrived in 0.29.0, and 0.29.2 fixed the
   reconnect storm an `autogroup:self` policy could set off (juanfont/headscale#3358).
 - **A Quark is never tagged.** Tagged nodes are excluded from `autogroup:self`, and a tag
   as the source of an `autogroup:self` grant fails to load.
 - **No ICMP.** `ping` between nodes fails. That is the policy, not a broken tailnet.
-- **Phones never listen.** The grant covers a phone's port 80 too, and it stays harmless
+- **Phones never listen.** The grant covers a phone's ports 80 and 443 too, and it stays harmless
   only because nothing listens there.
 
 Checked against v0.29.4 before it shipped: `headscale policy check` accepts it, and the
-compiled filter for a node lists only its own user's addresses as sources, on TCP port 80.
+compiled filter for a node lists only its own user's addresses as sources, on TCP ports 80 and 443.
 `azure/autobutler/VERIFYING-HEADSCALE.md` (layer 5) is how to prove it on the live server.
 
 ## The household key

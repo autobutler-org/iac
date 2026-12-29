@@ -119,7 +119,8 @@ If layer 3 passes and layer 4 fails, the tailnet is fine and the problem is quar
 
 ## Layer 5 -- households are isolated
 
-The policy is one grant: a node reaches the nodes of its own headscale user on `tcp:80` and nothing else. Confirm
+The policy is one grant: a node reaches the nodes of its own headscale user on `tcp:80` and
+`tcp:443` and nothing else. Confirm
 headscale loaded it and runs 0.29.2 or later:
 
 ```bash
@@ -128,22 +129,25 @@ sudo headscale policy get
 ```
 
 Then prove it with two users. Mint a key for each (layer 3), then join three containers: two under `house-a`, one
-under `house-b`. On the first `house-a` node, listen on 80 and on 8080:
+under `house-b`. On the first `house-a` node, listen on 80, 443 and 8080:
 
 ```bash
 sudo headscale users create house-a
 sudo headscale users create house-b
 docker exec -d <a1> nc -l -p 80
+docker exec -d <a1> nc -l -p 443
 docker exec -d <a1> nc -l -p 8080
 ```
 
-From the second `house-a` node, port 80 connects and 8080 times out. From the `house-b` node, 80 times out too.
+From the second `house-a` node, ports 80 and 443 connect and 8080 times out. From the `house-b` node, 443
+times out too.
 Each listener takes one connection, so restart it between attempts:
 
 ```bash
 docker exec <a2> sh -c 'nc -w 3 <a1-ip> 80 </dev/null && echo open'
+docker exec <a2> sh -c 'nc -w 3 <a1-ip> 443 </dev/null && echo open'
 docker exec <a2> sh -c 'nc -w 3 <a1-ip> 8080 </dev/null && echo open'
-docker exec <b1> sh -c 'nc -w 3 <a1-ip> 80 </dev/null && echo open'
+docker exec <b1> sh -c 'nc -w 3 <a1-ip> 443 </dev/null && echo open'
 ```
 
 Delete the test nodes and users afterward. headscale will not delete a user that still has nodes, so delete the
@@ -178,7 +182,8 @@ An iPhone cannot take an auth key, so an admin approves it here instead:
 
 3. In the app, turn off **Use Tailscale DNS**. The config overrides DNS with `1.1.1.1`, which `--accept-dns=false`
    avoids on a computer.
-4. Reach the Quark at `http://<quark-tailnet-ip>/`. Only `tcp:80` is allowed, so ICMP ping times out by design.
+4. Reach the Quark at `https://<quark-tailnet-ip>/`, or `http://` before v0.75.0. Only `tcp:80` and `tcp:443`
+   are allowed, so ICMP ping times out by design.
 
 Do not destroy a household user to clean up. That takes its Quark and every paired device off the tailnet. If it
 happens anyway, disable and then enable remote access on the Quark: it keeps its household name and token, and
