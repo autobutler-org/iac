@@ -141,21 +141,21 @@ EOF
 
 # One Headscale user per household: each Quark enrolls under a user of its own, and the
 # owner's phones join that same user. This one static grant is then the whole policy --
-# every member node may reach the nodes of its own user on tcp:80, Quark's HTTP port, and
-# nothing else. No node reaches another household, and adding a household or a device never
+# every member node may reach the nodes of its own user on Quark's web ports, tcp:443 since
+# v0.75.0 and tcp:80 for older ones, and nothing else. No node reaches another household, and adding a household or a device never
 # edits this file or reloads headscale (autobutler-org/quark#2320, #1582).
 #
 # - autogroup:self in a grant needs 0.29; 0.29.2 fixed the reconnect storm a self-policy
 #   change could set off. See var.headscale_version.
 # - A Quark must never be tagged: tagged nodes are excluded from autogroup:self, and a
 #   tagged source is rejected outright.
-# - The grant covers a phone too, but phones only dial and never listen, so port 80 on a
-#   phone has nothing behind it. Keep it that way in the app.
+# - The grant covers a phone too, but phones only dial and never listen, so those ports on
+#   a phone have nothing behind them. Keep it that way in the app.
 # - No ICMP, so ping between nodes fails. That is expected, not a broken tailnet.
 cat > /etc/headscale/policy.hujson <<'POLICY'
 {
   "grants": [
-    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80"] }
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80", "tcp:443"] }
   ]
 }
 POLICY

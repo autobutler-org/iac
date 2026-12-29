@@ -157,10 +157,12 @@ policy:
   path: /etc/headscale/policy.hujson
 EOF
 
+# Quark's web ports: 443 since v0.75.0, 80 for older ones (autobutler-org/quark#5250). The same
+# rule as deploy/headscale/policy.hujson in the quark repository.
 cat > /etc/headscale/policy.hujson <<'POLICY'
 {
   "grants": [
-    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80"] }
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:80", "tcp:443"] }
   ]
 }
 POLICY

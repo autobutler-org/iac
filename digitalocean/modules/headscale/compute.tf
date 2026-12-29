@@ -7,7 +7,7 @@
 # therefore preserves the entire tailnet safely.
 #
 # DigitalOcean offers x86_64 Droplets only (no ARM64). The default size is 2 GiB RAM
-# (s-1vcpu-2gb) so compiling the provisioning Go module on the host does not OOM.
+# (s-1vcpu-2gb-amd) so compiling the provisioning Go module on the host does not OOM.
 resource "digitalocean_droplet" "this" {
   name       = local.name
   region     = var.region
