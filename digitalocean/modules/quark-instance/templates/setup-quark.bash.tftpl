@@ -130,12 +130,13 @@ UNIT
 # Two slots, quark@8080 and quark@8081, that overlap only during an update. quark-update
 # decides which one runs and starts it at boot, so neither is enabled here.
 # - Only PostgreSQL allows two servers at once, so only it gets multi-instance mode.
+#   One slot serves at a time, so voice rooms, which live in one server, can stay on.
 # - The memory limit keeps one slot from starving the other. Quark sizes its heap from the
 #   host's memory, not the container's, so GOMEMLIMIT sets it to 60% of the limit.
 # - Quark takes up to 20 seconds to finish open requests, and docker stop kills after 10.
 QUARK_ARGS=""
 if [ "$${DB_BACKEND}" = "postgres" ]; then
-  QUARK_ARGS="-e QUARK_DB_BACKEND=postgres --env-file $${ENV_FILE} -e QUARK_MULTI_INSTANCE=true -e QUARK_INSTANCE_ID=slot-%i -e QUARK_STATE_DIR=/var/lib/quark/slot-%i"
+  QUARK_ARGS="-e QUARK_DB_BACKEND=postgres --env-file $${ENV_FILE} -e QUARK_MULTI_INSTANCE=true -e QUARK_VOICE_SINGLE_SERVING=true -e QUARK_INSTANCE_ID=slot-%i -e QUARK_STATE_DIR=/var/lib/quark/slot-%i"
 fi
 
 cat > /etc/systemd/system/quark@.service <<UNIT
