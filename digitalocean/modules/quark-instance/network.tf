@@ -44,6 +44,13 @@ resource "digitalocean_firewall" "this" {
     source_addresses = ["0.0.0.0/0", "::/0"]
   }
 
+  # The sound of chat's voice rooms: Quark's QUARK_VOICE_PORT.
+  inbound_rule {
+    protocol         = "udp"
+    port_range       = "41911"
+    source_addresses = ["0.0.0.0/0", "::/0"]
+  }
+
   outbound_rule {
     protocol              = "tcp"
     port_range            = "1-65535"
